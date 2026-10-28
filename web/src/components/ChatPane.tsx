@@ -66,7 +66,8 @@ export function ChatPane({ messages, listening, interim, speechSupported, onTogg
       <div className={styles.footer}>
         <button
           type="button"
-          aria-label={listening ? 'Stop listening' : 'Start listening'}
+          aria-label={listening ? 'Send what I said' : 'Start listening'}
+          title={listening ? 'Tap to send, or pause for a few seconds' : undefined}
           aria-pressed={listening}
           className={cx(styles.mic, listening && styles.micOn)}
           onClick={tapMic}
