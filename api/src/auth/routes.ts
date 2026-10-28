@@ -110,5 +110,5 @@ export function authRoutes(deps: Deps) {
 
     .get('/me', requireUser(deps), (c) => c.json({ user: c.get('user') }))
 
-    .get('/providers', (c) => c.json({ providers: Object.keys(deps.oauthProviders) }))
+    .get('/providers', (c) => c.json({ providers: deps.oauth.configured(), setup: deps.oauthSetup }))
 }

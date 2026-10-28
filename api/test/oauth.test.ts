@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { atlassianProvider, googleProvider } from '../src/auth/oauth.ts'
+import { createApp } from '../src/app.ts'
 import { setupApp, WEB_ORIGIN } from './helpers.ts'
 
-const { sql, client, google } = setupApp()
+const { sql, client, google, deps, configuredWith } = setupApp()
 
 type Browser = ReturnType<typeof client>
 
@@ -14,8 +15,8 @@ async function signInWithGoogle(b: Browser, { code = 'good-code', tamperState = 
 }
 
 describe('oauth sign-in', () => {
-  it('lists configured providers only', async () => {
-    expect((await client().get('/api/auth/providers')).body).toEqual({ providers: ['google'] })
+  it('lists configured providers and whether setup is allowed', async () => {
+    expect((await client().get('/api/auth/providers')).body).toEqual({ providers: ['google'], setup: true })
     expect((await client().get('/api/auth/oauth/atlassian/start')).status).toBe(404)
   })
 
@@ -95,6 +96,33 @@ describe('oauth sign-in', () => {
     const res = await signInWithGoogle(client())
     expect(res.location).toBe(`${WEB_ORIGIN}/?auth_error=unverified_email`)
     expect(await sql`SELECT 1 FROM users`).toHaveLength(0)
+  })
+})
+
+describe('dev setup', () => {
+  it('configures a provider in memory so sign-in can start', async () => {
+    const res = await client().post('/api/auth/oauth/atlassian/setup', { clientId: ' aid ', clientSecret: 'asecret' })
+    expect(res.status).toBe(204)
+    expect(configuredWith.atlassian).toEqual({ clientId: 'aid', clientSecret: 'asecret' })
+    expect((await client().get('/api/auth/providers')).body.providers).toEqual(['google', 'atlassian'])
+    expect((await client().get('/api/auth/oauth/atlassian/start')).status).toBe(302)
+  })
+
+  it('validates credentials and provider names', async () => {
+    expect((await client().post('/api/auth/oauth/google/setup', { clientId: 'has space', clientSecret: 'x' })).status).toBe(400)
+    expect((await client().post('/api/auth/oauth/google/setup', { clientId: 'x' })).status).toBe(400)
+    expect((await client().post('/api/auth/oauth/github/setup', { clientId: 'x', clientSecret: 'y' })).status).toBe(404)
+  })
+
+  it('does not exist when setup is off (production)', async () => {
+    const prod = createApp({ ...deps, oauthSetup: false })
+    const res = await prod.request('/api/auth/oauth/google/setup', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: WEB_ORIGIN },
+      body: JSON.stringify({ clientId: 'evil', clientSecret: 'evil' }),
+    })
+    expect(res.status).toBe(404)
+    expect(await (await prod.request('/api/auth/providers')).json()).toMatchObject({ setup: false })
   })
 })
 

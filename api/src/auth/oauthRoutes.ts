@@ -2,7 +2,7 @@ import { timingSafeEqual } from 'node:crypto'
 import { Hono, type Context } from 'hono'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { z } from 'zod'
-import { clientIp } from '../lib/http.ts'
+import { clientIp, parseJson } from '../lib/http.ts'
 import { createRateLimiter } from '../lib/rateLimit.ts'
 import type { AppEnv, Deps } from '../types.ts'
 import { generateToken } from './crypto.ts'
@@ -20,17 +20,29 @@ const providerName = z.enum(PROVIDER_NAMES)
 const sameString = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b))
 
 export function oauthRoutes(deps: Deps) {
-  const { sql, webOrigin, secureCookies, oauthProviders } = deps
+  const { sql, webOrigin, secureCookies, oauth, oauthSetup } = deps
   const perIp = createRateLimiter({ limit: 30, windowMs: 15 * 60_000 })
 
   const redirectUri = (name: ProviderName) => `${webOrigin}/api/auth/oauth/${name}/callback`
   const fail = (c: Context, code: OAuthErrorCode) => c.redirect(`${webOrigin}/?auth_error=${code}`)
   const provider = (raw: string) => {
     const name = providerName.safeParse(raw)
-    return name.success && oauthProviders[name.data] ? { name: name.data, client: oauthProviders[name.data]! } : null
+    const client = name.success ? oauth.get(name.data) : undefined
+    return client ? { name: name.data!, client } : null
   }
+  const credential = z.string().trim().min(1).max(512).regex(/^\S+$/, 'must not contain spaces')
 
   return new Hono<AppEnv>()
+    // Development only. The API binds to 127.0.0.1, so only this machine can reach it.
+    .post('/:provider/setup', async (c) => {
+      const name = providerName.safeParse(c.req.param('provider'))
+      if (!oauthSetup || !name.success) return c.json({ error: 'Not found' }, 404)
+      if (!perIp(`oauth-setup:${clientIp(c)}`)) return c.json({ error: 'Too many attempts' }, 429)
+      const body = await parseJson(c, z.object({ clientId: credential, clientSecret: credential }))
+      oauth.configure(name.data, body)
+      return c.body(null, 204)
+    })
+
     .get('/:provider/start', (c) => {
       const p = provider(c.req.param('provider'))
       if (!p) return c.json({ error: 'Unknown sign-in provider' }, 404)

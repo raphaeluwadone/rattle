@@ -30,7 +30,7 @@ Voice input uses the Web Speech API (Chrome, Edge, Safari). Other browsers fall 
 ## Auth
 
 - Email + password (scrypt), magic links (15 minutes, single use), Google and Atlassian sign-in.
-- Google and Atlassian buttons appear once their client id and secret are in `api/.env`. Register these redirect URLs:
+- In development the Google and Atlassian buttons always show. The first click on one asks for its OAuth client ID and secret and keeps them in the API's memory until it restarts. Setting `GOOGLE_*` / `ATLASSIAN_*` in `api/.env` skips the prompt. Production never shows the prompt. Redirect URLs to register:
   - Google: `http://localhost:5173/api/auth/oauth/google/callback`
   - Atlassian: `http://localhost:5173/api/auth/oauth/atlassian/callback` (Atlassian allows one per app; Jira import reuses it)
 - Proving an email (magic link, Google, Atlassian) on an account that was never verified drops that account's password and sessions, so nobody can pre-register someone else's address.

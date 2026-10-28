@@ -1,6 +1,6 @@
 import { serve } from '@hono/node-server'
 import { createApp } from './app.ts'
-import { atlassianProvider, googleProvider } from './auth/oauth.ts'
+import { createOAuthRegistry } from './auth/oauth.ts'
 import { config } from './config.ts'
 import { createSql } from './db/client.ts'
 import { migrate } from './db/migrate.ts'
@@ -19,10 +19,8 @@ const app = createApp({
   mailer: consoleMailer,
   webOrigin: config.webOrigin,
   secureCookies: config.isProduction,
-  oauthProviders: {
-    ...(config.google ? { google: googleProvider(config.google) } : {}),
-    ...(config.atlassian ? { atlassian: atlassianProvider(config.atlassian) } : {}),
-  },
+  oauth: createOAuthRegistry({ google: config.google ?? undefined, atlassian: config.atlassian ?? undefined }),
+  oauthSetup: !config.isProduction,
 })
 
 const server = serve({ fetch: app.fetch, port: config.port, hostname: '127.0.0.1' }, ({ port }) =>

@@ -5,6 +5,7 @@ import { LogoMark, Squiggle } from '../components/ui'
 import { cx } from '../lib/cx'
 import styles from './AuthScreen.module.css'
 import { api } from '../data/api'
+import { ProviderSetupDialog } from './ProviderSetupDialog'
 import type { Session } from './useSession'
 
 type Mode = 'signin' | 'signup' | 'link'
@@ -41,14 +42,22 @@ export function AuthScreen({ session, initialError = null }: { session: Session;
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(initialError)
-  const [providers, setProviders] = useState<Provider[]>([])
+  const [providers, setProviders] = useState<{ configured: Provider[]; setup: boolean }>({ configured: [], setup: false })
+  const [settingUp, setSettingUp] = useState<Provider | null>(null)
+  const [busy, setBusy] = useState(false)
 
   useEffect(() => {
-    api<{ providers: Provider[] }>('/auth/providers')
-      .then((r) => setProviders(r.providers.filter((p) => p in PROVIDERS)))
+    api<{ providers: string[]; setup: boolean }>('/auth/providers')
+      .then((r) => setProviders({ configured: r.providers.filter((p): p is Provider => p in PROVIDERS), setup: r.setup }))
       .catch(() => {})
   }, [])
-  const [busy, setBusy] = useState(false)
+
+  const shownProviders = providers.setup ? (Object.keys(PROVIDERS) as Provider[]) : providers.configured
+  const startProvider = (name: Provider) => {
+    // Full-page navigation: the provider's consent screen can't run inside fetch.
+    if (providers.configured.includes(name)) window.location.assign(`/api/auth/oauth/${name}/start`)
+    else setSettingUp(name)
+  }
   const [linkSentTo, setLinkSentTo] = useState<string | null>(null)
 
   const switchMode = (next: Mode) => {
@@ -97,21 +106,21 @@ export function AuthScreen({ session, initialError = null }: { session: Session;
     <AuthShell>
       <h1 className={styles.heading}>{HEADINGS[mode]}</h1>
 
-      {providers.length > 0 && (
+      {shownProviders.length > 0 && (
         <>
           <div className={styles.providers}>
-            {providers.map((name) => {
+            {shownProviders.map((name) => {
               const { label, Icon } = PROVIDERS[name]
               return (
-                // Full-page navigation: the provider's consent screen can't run inside fetch.
-                <a key={name} href={`/api/auth/oauth/${name}/start`} className={cx(ui.ghostButton, styles.provider)}>
+                <button key={name} type="button" className={cx(ui.ghostButton, styles.provider)} onClick={() => startProvider(name)}>
                   <Icon size={17} />
                   {label}
-                </a>
+                </button>
               )
             })}
           </div>
           <div className={styles.divider}>or</div>
+          <ProviderSetupDialog provider={settingUp} onClose={() => setSettingUp(null)} />
         </>
       )}
 

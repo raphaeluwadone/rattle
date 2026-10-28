@@ -114,3 +114,32 @@ export function atlassianProvider({ clientId, clientSecret }: ClientCredentials,
     },
   }
 }
+
+export type ProviderFactory = (creds: ClientCredentials) => OAuthProvider
+
+const FACTORIES: Record<ProviderName, ProviderFactory> = {
+  google: (c) => googleProvider(c),
+  atlassian: (c) => atlassianProvider(c),
+}
+
+export type OAuthRegistry = ReturnType<typeof createOAuthRegistry>
+
+/** Configured providers. Credentials entered at runtime live only in this process's memory. */
+export function createOAuthRegistry(
+  initial: Partial<Record<ProviderName, ClientCredentials>> = {},
+  factories: Record<ProviderName, ProviderFactory> = FACTORIES,
+) {
+  const providers: Partial<Record<ProviderName, OAuthProvider>> = {}
+  const configure = (name: ProviderName, creds: ClientCredentials) => {
+    providers[name] = factories[name](creds)
+  }
+  for (const name of PROVIDER_NAMES) {
+    const creds = initial[name]
+    if (creds) configure(name, creds)
+  }
+  return {
+    get: (name: ProviderName) => providers[name],
+    configured: () => PROVIDER_NAMES.filter((n) => providers[n]),
+    configure,
+  }
+}

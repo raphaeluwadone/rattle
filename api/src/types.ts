@@ -1,4 +1,4 @@
-import type { OAuthProvider, ProviderName } from './auth/oauth.ts'
+import type { OAuthRegistry } from './auth/oauth.ts'
 import type { SessionUser } from './auth/sessions.ts'
 import type { Sql } from './db/client.ts'
 import type { Mailer } from './lib/mailer.ts'
@@ -8,7 +8,9 @@ export interface Deps {
   mailer: Mailer
   webOrigin: string
   secureCookies: boolean
-  oauthProviders: Partial<Record<ProviderName, OAuthProvider>>
+  oauth: OAuthRegistry
+  /** Lets the web app enter OAuth client credentials at runtime. Never on in production. */
+  oauthSetup: boolean
 }
 
 export interface AppEnv {

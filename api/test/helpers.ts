@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach } from 'vitest'
 import { createApp } from '../src/app.ts'
-import type { OAuthProfile, OAuthProvider } from '../src/auth/oauth.ts'
+import { createOAuthRegistry, type ClientCredentials, type OAuthProfile, type OAuthProvider } from '../src/auth/oauth.ts'
 import { createSql } from '../src/db/client.ts'
 import { migrate } from '../src/db/migrate.ts'
 
@@ -24,13 +24,24 @@ export function setupApp() {
   const sql = createSql(process.env.DATABASE_URL!)
   const sent: { email: string; url: string }[] = []
   const google = fakeProvider()
-  const app = createApp({
+  const atlassian = fakeProvider()
+  const configuredWith: Partial<Record<string, ClientCredentials>> = {}
+  const deps = {
     sql,
-    mailer: { sendMagicLink: async (email, url) => void sent.push({ email, url }) },
+    mailer: { sendMagicLink: async (email: string, url: string) => void sent.push({ email, url }) },
     webOrigin: WEB_ORIGIN,
     secureCookies: false,
-    oauthProviders: { google: google.provider },
-  })
+    // Google starts configured; Atlassian only after the setup endpoint is called.
+    oauth: createOAuthRegistry(
+      { google: { clientId: 'gid', clientSecret: 'gsecret' } },
+      {
+        google: (creds) => ((configuredWith.google = creds), google.provider),
+        atlassian: (creds) => ((configuredWith.atlassian = creds), atlassian.provider),
+      },
+    ),
+    oauthSetup: true,
+  }
+  const app = createApp(deps)
 
   beforeAll(() => migrate(sql, () => {}))
   beforeEach(async () => {
@@ -78,5 +89,5 @@ export function setupApp() {
     }
   }
 
-  return { sql, app, sent, client, google: google.state }
+  return { sql, app, deps, sent, client, google: google.state, configuredWith }
 }
