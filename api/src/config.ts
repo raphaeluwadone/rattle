@@ -4,9 +4,17 @@ function required(name: string): string {
   return value
 }
 
+function credentials(prefix: string) {
+  const clientId = process.env[`${prefix}_CLIENT_ID`]
+  const clientSecret = process.env[`${prefix}_CLIENT_SECRET`]
+  return clientId && clientSecret ? { clientId, clientSecret } : null
+}
+
 export const config = {
   port: Number(process.env.PORT ?? 8788),
   databaseUrl: required('DATABASE_URL'),
   webOrigin: required('WEB_ORIGIN'),
   isProduction: process.env.NODE_ENV === 'production',
+  google: credentials('GOOGLE'),
+  atlassian: credentials('ATLASSIAN'),
 }

@@ -1,5 +1,6 @@
 import { serve } from '@hono/node-server'
 import { createApp } from './app.ts'
+import { atlassianProvider, googleProvider } from './auth/oauth.ts'
 import { config } from './config.ts'
 import { createSql } from './db/client.ts'
 import { migrate } from './db/migrate.ts'
@@ -13,7 +14,16 @@ if (config.isProduction) {
 const sql = createSql(config.databaseUrl)
 await migrate(sql)
 
-const app = createApp({ sql, mailer: consoleMailer, webOrigin: config.webOrigin, secureCookies: config.isProduction })
+const app = createApp({
+  sql,
+  mailer: consoleMailer,
+  webOrigin: config.webOrigin,
+  secureCookies: config.isProduction,
+  oauthProviders: {
+    ...(config.google ? { google: googleProvider(config.google) } : {}),
+    ...(config.atlassian ? { atlassian: atlassianProvider(config.atlassian) } : {}),
+  },
+})
 
 const server = serve({ fetch: app.fetch, port: config.port, hostname: '127.0.0.1' }, ({ port }) =>
   console.log(`api listening on http://127.0.0.1:${port}`),

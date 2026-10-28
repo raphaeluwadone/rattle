@@ -3,6 +3,7 @@ import { bodyLimit } from 'hono/body-limit'
 import { csrf } from 'hono/csrf'
 import { HTTPException } from 'hono/http-exception'
 import { secureHeaders } from 'hono/secure-headers'
+import { oauthRoutes } from './auth/oauthRoutes.ts'
 import { authRoutes } from './auth/routes.ts'
 import { taskRoutes } from './tasks/routes.ts'
 import type { AppEnv, Deps } from './types.ts'
@@ -16,6 +17,7 @@ export function createApp(deps: Deps) {
   app.use(bodyLimit({ maxSize: 64 * 1024 }))
 
   app.get('/api/health', (c) => c.json({ ok: true }))
+  app.route('/api/auth/oauth', oauthRoutes(deps))
   app.route('/api/auth', authRoutes(deps))
   app.route('/api/tasks', taskRoutes(deps))
 

@@ -1,46 +1,76 @@
 import { afterAll, beforeAll, beforeEach } from 'vitest'
 import { createApp } from '../src/app.ts'
+import type { OAuthProfile, OAuthProvider } from '../src/auth/oauth.ts'
 import { createSql } from '../src/db/client.ts'
 import { migrate } from '../src/db/migrate.ts'
 
 export const WEB_ORIGIN = 'http://localhost:5173'
 
+/** Stand-in identity provider: any code it issued exchanges for `profile`. */
+export function fakeProvider() {
+  const state = { profile: { id: 'idp-1', email: 'grace@example.com', emailVerified: true } as OAuthProfile, failExchange: false }
+  const provider: OAuthProvider = {
+    authorizeUrl: ({ state: s, redirectUri }) => `https://idp.test/authorize?state=${s}&redirect_uri=${encodeURIComponent(redirectUri)}`,
+    exchange: async ({ code }) => {
+      if (state.failExchange || code !== 'good-code') throw new Error('exchange failed')
+      return 'access-token'
+    },
+    profile: async () => state.profile,
+  }
+  return { provider, state }
+}
+
 export function setupApp() {
   const sql = createSql(process.env.DATABASE_URL!)
   const sent: { email: string; url: string }[] = []
+  const google = fakeProvider()
   const app = createApp({
     sql,
     mailer: { sendMagicLink: async (email, url) => void sent.push({ email, url }) },
     webOrigin: WEB_ORIGIN,
     secureCookies: false,
+    oauthProviders: { google: google.provider },
   })
 
   beforeAll(() => migrate(sql, () => {}))
   beforeEach(async () => {
     await sql`TRUNCATE users, magic_link_tokens CASCADE`
     sent.length = 0
+    google.state.profile = { id: 'idp-1', email: 'grace@example.com', emailVerified: true }
+    google.state.failExchange = false
   })
   afterAll(() => sql.end())
 
-  /** Minimal cookie-carrying client for one simulated browser. */
+  /** Minimal cookie-jar client for one simulated browser. Path scoping is ignored. */
   const client = () => {
-    let cookie = ''
+    const jar = new Map<string, string>()
     const call = async (method: string, path: string, body?: unknown) => {
       const res = await app.request(path, {
         method,
         headers: {
           ...(body === undefined ? {} : { 'content-type': 'application/json' }),
-          ...(cookie ? { cookie } : {}),
+          ...(jar.size ? { cookie: [...jar].map(([k, v]) => `${k}=${v}`).join('; ') } : {}),
           origin: WEB_ORIGIN,
         },
         body: body === undefined ? undefined : JSON.stringify(body),
       })
-      const set = res.headers.get('set-cookie')
-      if (set) cookie = set.split(';')[0].endsWith('=') ? '' : set.split(';')[0]
+      const setCookies = res.headers.getSetCookie()
+      for (const header of setCookies) {
+        const [pair] = header.split(';')
+        const [name, value] = [pair.slice(0, pair.indexOf('=')), pair.slice(pair.indexOf('=') + 1)]
+        if (value && !/Max-Age=0/i.test(header)) jar.set(name, value)
+        else jar.delete(name)
+      }
       const text = await res.text()
-      return { status: res.status, body: text ? JSON.parse(text) : null, setCookie: set }
+      return {
+        status: res.status,
+        body: text && res.headers.get('content-type')?.includes('json') ? JSON.parse(text) : null,
+        setCookie: setCookies.join('\n') || null,
+        location: res.headers.get('location'),
+      }
     }
     return {
+      jar,
       get: (p: string) => call('GET', p),
       post: (p: string, b?: unknown) => call('POST', p, b ?? {}),
       patch: (p: string, b: unknown) => call('PATCH', p, b),
@@ -48,5 +78,5 @@ export function setupApp() {
     }
   }
 
-  return { sql, app, sent, client }
+  return { sql, app, sent, client, google: google.state }
 }

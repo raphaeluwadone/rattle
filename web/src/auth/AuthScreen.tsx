@@ -1,11 +1,19 @@
-import { useState, type FormEvent } from 'react'
+import { GoogleLogo, Kanban } from '@phosphor-icons/react'
+import { useEffect, useState, type FormEvent } from 'react'
 import ui from '../components/ui.module.css'
 import { LogoMark, Squiggle } from '../components/ui'
 import { cx } from '../lib/cx'
 import styles from './AuthScreen.module.css'
+import { api } from '../data/api'
 import type { Session } from './useSession'
 
 type Mode = 'signin' | 'signup' | 'link'
+
+const PROVIDERS = {
+  google: { label: 'Continue with Google', Icon: GoogleLogo },
+  atlassian: { label: 'Continue with Atlassian', Icon: Kanban },
+} as const
+type Provider = keyof typeof PROVIDERS
 
 const HEADINGS: Record<Mode, string> = {
   signin: 'Welcome back',
@@ -28,11 +36,18 @@ export function AuthShell({ children }: { children: React.ReactNode }) {
   )
 }
 
-export function AuthScreen({ session }: { session: Session }) {
+export function AuthScreen({ session, initialError = null }: { session: Session; initialError?: string | null }) {
   const [mode, setMode] = useState<Mode>('signin')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(initialError)
+  const [providers, setProviders] = useState<Provider[]>([])
+
+  useEffect(() => {
+    api<{ providers: Provider[] }>('/auth/providers')
+      .then((r) => setProviders(r.providers.filter((p) => p in PROVIDERS)))
+      .catch(() => {})
+  }, [])
   const [busy, setBusy] = useState(false)
   const [linkSentTo, setLinkSentTo] = useState<string | null>(null)
 
@@ -81,6 +96,24 @@ export function AuthScreen({ session }: { session: Session }) {
   return (
     <AuthShell>
       <h1 className={styles.heading}>{HEADINGS[mode]}</h1>
+
+      {providers.length > 0 && (
+        <>
+          <div className={styles.providers}>
+            {providers.map((name) => {
+              const { label, Icon } = PROVIDERS[name]
+              return (
+                // Full-page navigation: the provider's consent screen can't run inside fetch.
+                <a key={name} href={`/api/auth/oauth/${name}/start`} className={cx(ui.ghostButton, styles.provider)}>
+                  <Icon size={17} />
+                  {label}
+                </a>
+              )
+            })}
+          </div>
+          <div className={styles.divider}>or</div>
+        </>
+      )}
 
       <div className={styles.tabs} role="tablist" aria-label="Sign-in method">
         <button

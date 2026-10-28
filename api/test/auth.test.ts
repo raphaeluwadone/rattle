@@ -88,11 +88,22 @@ describe('magic link', () => {
     expect((await client().post('/api/auth/magic-link/verify', { token: tokenFrom(sent[1].url) })).status).toBe(200)
   })
 
-  it('signs into an existing password account and marks it verified', async () => {
-    await client().post('/api/auth/signup', { email: 'ada@example.com', password: 'correct horse' })
+  it('claiming an unverified password account drops its password and sessions', async () => {
+    const squatter = client()
+    await squatter.post('/api/auth/signup', { email: 'ada@example.com', password: 'correct horse' })
     await client().post('/api/auth/magic-link', { email: 'ada@example.com' })
     const verify = await client().post('/api/auth/magic-link/verify', { token: tokenFrom(sent[0].url) })
-    expect(verify.body.user).toMatchObject({ emailVerified: true, hasPassword: true })
+    expect(verify.body.user).toMatchObject({ emailVerified: true, hasPassword: false })
+    expect((await squatter.get('/api/auth/me')).status).toBe(401)
+  })
+
+  it('leaves a verified account alone', async () => {
+    const first = client()
+    await first.post('/api/auth/magic-link', { email: 'ada@example.com' })
+    await first.post('/api/auth/magic-link/verify', { token: tokenFrom(sent[0].url) })
+    await client().post('/api/auth/magic-link', { email: 'ada@example.com' })
+    await client().post('/api/auth/magic-link/verify', { token: tokenFrom(sent[1].url) })
+    expect((await first.get('/api/auth/me')).status).toBe(200)
   })
 
   it('rate limits requests per email', async () => {

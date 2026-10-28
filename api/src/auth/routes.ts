@@ -12,28 +12,14 @@ import {
   readSessionCookie,
   setSessionCookie,
   validateSession,
-  type SessionUser,
 } from './sessions.ts'
+import { claimVerifiedEmail, toSessionUser, type UserRow } from './users.ts'
 
 const MAGIC_LINK_TTL_MS = 15 * 60_000
 const MINUTE = 60_000
 
 const email = z.string().trim().toLowerCase().pipe(z.email().max(254))
 const credentials = z.object({ email, password: z.string().min(8).max(128) })
-
-interface UserRow {
-  id: string
-  email: string
-  email_verified_at: Date | null
-  password_hash: string | null
-}
-
-const toSessionUser = (u: UserRow): SessionUser => ({
-  id: u.id,
-  email: u.email,
-  emailVerified: u.email_verified_at !== null,
-  hasPassword: u.password_hash !== null,
-})
 
 export function requireUser({ sql, secureCookies }: Deps): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
@@ -112,11 +98,7 @@ export function authRoutes(deps: Deps) {
       if (!row || row.expires_at.getTime() <= Date.now()) {
         throw new HTTPException(400, { message: 'This link is invalid or has expired. Request a new one.' })
       }
-      const [user] = await sql<UserRow[]>`
-        INSERT INTO users (email, email_verified_at) VALUES (${row.email}, now())
-        ON CONFLICT (email) DO UPDATE SET email_verified_at = COALESCE(users.email_verified_at, now())
-        RETURNING id, email, email_verified_at, password_hash`
-      return signIn(c, user)
+      return signIn(c, await claimVerifiedEmail(sql, row.email))
     })
 
     .post('/logout', async (c) => {
@@ -127,4 +109,6 @@ export function authRoutes(deps: Deps) {
     })
 
     .get('/me', requireUser(deps), (c) => c.json({ user: c.get('user') }))
+
+    .get('/providers', (c) => c.json({ providers: Object.keys(deps.oauthProviders) }))
 }
