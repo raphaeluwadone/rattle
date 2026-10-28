@@ -1,0 +1,157 @@
+import { useState, type FormEvent } from 'react'
+import ui from '../components/ui.module.css'
+import { LogoMark, Squiggle } from '../components/ui'
+import { cx } from '../lib/cx'
+import styles from './AuthScreen.module.css'
+import type { Session } from './useSession'
+
+type Mode = 'signin' | 'signup' | 'link'
+
+const HEADINGS: Record<Mode, string> = {
+  signin: 'Welcome back',
+  signup: 'Make yourself at home',
+  link: 'Skip the password',
+}
+
+export function AuthShell({ children }: { children: React.ReactNode }) {
+  return (
+    <div className={styles.page}>
+      <div className={styles.brand}>
+        <LogoMark />
+        <div>
+          <div className={styles.wordmark}>Rattle</div>
+          <div className={styles.tagline}>Say it once. I'll remember.</div>
+        </div>
+      </div>
+      <div className={styles.card}>{children}</div>
+    </div>
+  )
+}
+
+export function AuthScreen({ session }: { session: Session }) {
+  const [mode, setMode] = useState<Mode>('signin')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [linkSentTo, setLinkSentTo] = useState<string | null>(null)
+
+  const switchMode = (next: Mode) => {
+    setMode(next)
+    setError(null)
+    setLinkSentTo(null)
+  }
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    setBusy(true)
+    setError(null)
+    try {
+      if (mode === 'link') {
+        await session.sendMagicLink(email)
+        setLinkSentTo(email.trim())
+      } else if (mode === 'signup') {
+        await session.signup(email, password)
+      } else {
+        await session.login(email, password)
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Something went wrong')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (linkSentTo) {
+    return (
+      <AuthShell>
+        <Squiggle animated />
+        <h1 className={cx(styles.heading, styles.center)}>Check your inbox</h1>
+        <p className={cx(styles.copy, styles.center)}>
+          I sent a sign-in link to <strong>{linkSentTo}</strong>. It works once and expires in 15 minutes.
+        </p>
+        {import.meta.env.DEV && <p className={cx(styles.hint, styles.center)}>Running locally? The link is printed in the API terminal.</p>}
+        <button type="button" className={cx(ui.ghostButton, styles.submit)} onClick={() => setLinkSentTo(null)}>
+          Use a different email
+        </button>
+      </AuthShell>
+    )
+  }
+
+  return (
+    <AuthShell>
+      <h1 className={styles.heading}>{HEADINGS[mode]}</h1>
+
+      <div className={styles.tabs} role="tablist" aria-label="Sign-in method">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mode !== 'link'}
+          className={cx(styles.tab, mode !== 'link' && styles.tabActive)}
+          onClick={() => switchMode('signin')}
+        >
+          Password
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mode === 'link'}
+          className={cx(styles.tab, mode === 'link' && styles.tabActive)}
+          onClick={() => switchMode('link')}
+        >
+          Email me a link
+        </button>
+      </div>
+
+      <form className={styles.form} onSubmit={submit}>
+        <label className={styles.field}>
+          <span className={styles.label}>Email</span>
+          <input
+            className={ui.field}
+            type="email"
+            autoComplete="email"
+            required
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+        </label>
+
+        {mode !== 'link' && (
+          <label className={styles.field}>
+            <span className={styles.label}>Password</span>
+            <input
+              className={ui.field}
+              type="password"
+              autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+              required
+              minLength={8}
+              maxLength={128}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+            {mode === 'signup' && <span className={styles.hint}>At least 8 characters.</span>}
+          </label>
+        )}
+
+        {error && (
+          <p className={styles.error} role="alert">
+            {error}
+          </p>
+        )}
+
+        <button type="submit" className={cx(ui.accentButton, styles.submit)} disabled={busy}>
+          {busy ? 'One sec…' : mode === 'signup' ? 'Create account' : mode === 'link' ? 'Send link' : 'Sign in'}
+        </button>
+      </form>
+
+      {mode !== 'link' && (
+        <p className={styles.switch}>
+          {mode === 'signin' ? 'New here? ' : 'Already have an account? '}
+          <button type="button" className={styles.linkButton} onClick={() => switchMode(mode === 'signin' ? 'signup' : 'signin')}>
+            {mode === 'signin' ? 'Create an account' : 'Sign in'}
+          </button>
+        </p>
+      )}
+    </AuthShell>
+  )
+}

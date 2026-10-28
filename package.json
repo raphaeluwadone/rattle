@@ -2,12 +2,17 @@
   "name": "rattle",
   "private": true,
   "workspaces": [
-    "web"
+    "web",
+    "api"
   ],
   "scripts": {
     "dev": "npm run dev -w web",
-    "build": "npm run build -w web",
-    "test": "npm run test -w web",
+    "dev:api": "npm run dev -w api",
+    "db:up": "docker compose up -d --wait",
+    "db:down": "docker compose down",
+    "migrate": "npm run migrate -w api",
+    "build": "npm run build -w web && npm run typecheck -w api",
+    "test": "npm test -w web && npm test -w api",
     "lint": "npm run lint -w web"
   }
 }

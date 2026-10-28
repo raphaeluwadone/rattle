@@ -18,7 +18,13 @@ import type { TaskDraft } from './lib/nlu'
 import type { GroupBy, Task, TaskPatch } from './lib/types'
 import styles from './App.module.css'
 
-export default function App({ repo }: { repo: TaskRepository }) {
+interface Props {
+  repo: TaskRepository
+  email: string
+  onSignOut: () => void
+}
+
+export default function App({ repo, email, onSignOut }: Props) {
   const [groupBy, setGroupBy] = usePersistentState<GroupBy>('rattle.groupBy', 'due')
   const [showCompleted, setShowCompleted] = usePersistentState('rattle.showCompleted', true)
   const [voiceReplies, setVoiceReplies] = usePersistentState('rattle.voiceReplies', true)
@@ -29,7 +35,7 @@ export default function App({ repo }: { repo: TaskRepository }) {
 
   const { voices, speak } = useSpeechSynthesis(voiceReplies, voiceURI)
   const toast = useToast()
-  const store = useTasks(repo)
+  const store = useTasks(repo, toast.show)
   const assistant = useAssistant({ tasks: store.tasks, apply: store.apply, speak, notify: toast.show })
   const speech = useSpeechRecognition(assistant.handle)
 
@@ -67,7 +73,7 @@ export default function App({ repo }: { repo: TaskRepository }) {
     assistant.say(CLEARED)
   }
   const undo = () => {
-    toast.toast?.undo()
+    toast.toast?.undo?.()
     toast.dismiss()
   }
 
@@ -110,6 +116,8 @@ export default function App({ repo }: { repo: TaskRepository }) {
         nudges={nudges}
         onNudgesChange={setNudges}
         onClearAll={clearAll}
+        email={email}
+        onSignOut={onSignOut}
       />
     </div>
   )

@@ -17,6 +17,8 @@ interface Props {
   nudges: boolean
   onNudgesChange: (v: boolean) => void
   onClearAll: () => void
+  email: string
+  onSignOut: () => void
 }
 
 export function SettingsModal(props: Props) {
@@ -91,6 +93,13 @@ export function SettingsModal(props: Props) {
             <Trash />
             Clear all tasks
           </button>
+
+          <div className={styles.account}>
+            <span className={styles.accountEmail}>Signed in as {props.email}</span>
+            <button type="button" className={styles.signOut} onClick={props.onSignOut}>
+              Sign out
+            </button>
+          </div>
         </div>
 
         <div className={styles.actions}>

@@ -7,9 +7,11 @@ export function Toast({ toast, onUndo }: { toast: ToastState | null; onUndo: () 
       {toast && (
         <div key={toast.id} className={styles.toast}>
           <span className={styles.text}>{toast.text}</span>
-          <button type="button" className={styles.undo} onClick={onUndo}>
-            Undo
-          </button>
+          {toast.undo && (
+            <button type="button" className={styles.undo} onClick={onUndo}>
+              Undo
+            </button>
+          )}
         </div>
       )}
     </div>
