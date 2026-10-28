@@ -1,0 +1,165 @@
+import { addDays, toDateKey } from './dates'
+import type { Priority, Task } from './types'
+
+const STOPWORDS = new Set([
+  'a', 'an', 'the', 'to', 'for', 'of', 'my', 'me', 'i', 'and', 'is', 'on', 'at', 'in', 'by', 'do', 'done',
+  'that', 'this', 'task', 'tasks', 'please', 'item', 'it', 'with', 'from', 'about',
+])
+const DAY_NAMES = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday']
+const DUE_TARGET = `today|tomorrow|next week|${DAY_NAMES.join('|')}`
+
+export interface TaskDraft {
+  title: string
+  due: string | null
+  priority: Priority | null
+  project: string | null
+}
+
+export type Intent =
+  | { type: 'add'; draft: TaskDraft }
+  | { type: 'delete'; query: string }
+  | { type: 'rename'; query: string; title: string }
+  | { type: 'priority'; query: string; level: Priority }
+  | { type: 'due'; query: string; due: string | null }
+  | { type: 'reopen'; query: string }
+  | { type: 'complete'; query: string }
+  | { type: 'ask'; question: string }
+
+export const titleCase = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+export const stripPunct = (s: string) => s.replace(/[.!?]+$/, '').trim()
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+interface Found<T> {
+  value: T
+  matched: string
+}
+
+export function parseDue(text: string, now: Date): Found<string> | null {
+  const lower = text.toLowerCase()
+  const patterns: [RegExp, (m: RegExpMatchArray) => Date][] = [
+    [/\btoday\b/, () => now],
+    [/\btonight\b/, () => now],
+    [/\btomorrow\b/, () => addDays(now, 1)],
+    [/\bnext week\b/, () => addDays(now, 7)],
+    [/\bthis weekend\b/, () => addDays(now, (6 - now.getDay() + 7) % 7)],
+    [/\bin (\d+) days?\b/, (m) => addDays(now, parseInt(m[1], 10))],
+  ]
+  for (const [re, fn] of patterns) {
+    const m = lower.match(re)
+    if (m) return { value: toDateKey(fn(m)), matched: m[0] }
+  }
+  for (let i = 0; i < DAY_NAMES.length; i++) {
+    const m = lower.match(new RegExp(`\\b(next )?${DAY_NAMES[i]}\\b`))
+    if (m) {
+      let diff = (i - now.getDay() + 7) % 7
+      if (diff === 0 || m[1]) diff += 7
+      return { value: toDateKey(addDays(now, diff)), matched: m[0] }
+    }
+  }
+  return null
+}
+
+export function parsePriority(text: string): Found<Priority> | null {
+  const lower = text.toLowerCase()
+  let m = lower.match(/\b(urgent|asap|high priority)\b/)
+  if (m) return { value: 'high', matched: m[0] }
+  m = lower.match(/\b(low priority|whenever|someday)\b/)
+  if (m) return { value: 'low', matched: m[0] }
+  m = lower.match(/\bmedium priority\b/)
+  if (m) return { value: 'medium', matched: m[0] }
+  return null
+}
+
+export function parseProject(text: string): Found<string> | null {
+  const lower = text.toLowerCase()
+  let m = lower.match(/for (?:the )?([a-z0-9&\- ]+?) project\b/)
+  if (m) return { value: titleCase(m[1].trim()), matched: m[0] }
+  m = lower.match(/\b(at work|for work)\b/)
+  if (m) return { value: 'Work', matched: m[0] }
+  m = lower.match(/\b(at home|for home)\b/)
+  if (m) return { value: 'Home', matched: m[0] }
+  if (/\bpersonal\b/.test(lower)) return { value: 'Personal', matched: 'personal' }
+  return null
+}
+
+const LEAD_IN =
+  /^(please\s+)?(can you\s+)?(add\s+)?(remind me to|i need to|i've got to|i gotta|don't forget to|dont forget to|todo:?|add a task to|add task|add)\s+/i
+
+/** Pulls due date, priority and project phrases out of free text and returns what's left as the title. */
+export function parseTaskDraft(raw: string, now: Date, { keepLeadIn = false } = {}): TaskDraft {
+  let text = stripPunct(raw)
+  const due = parseDue(text, now)
+  if (due) text = text.replace(new RegExp(`\\b${escapeRe(due.matched)}\\b`, 'i'), '')
+  const priority = parsePriority(text)
+  if (priority) text = text.replace(new RegExp(escapeRe(priority.matched), 'i'), '')
+  const project = parseProject(text)
+  if (project) text = text.replace(new RegExp(escapeRe(project.matched), 'i'), '')
+  if (!keepLeadIn) text = text.replace(LEAD_IN, '')
+  text = stripPunct(
+    text
+      .replace(/(\s*,)+/g, ',')
+      .replace(/^[\s,]+|[\s,]+$/g, '')
+      .replace(/\s+/g, ' '),
+  )
+  if (!text) text = stripPunct(raw)
+  return {
+    title: titleCase(text),
+    due: due?.value ?? null,
+    priority: priority?.value ?? null,
+    project: project?.value ?? null,
+  }
+}
+
+export function parseIntent(text: string, now: Date): Intent {
+  const lower = text.toLowerCase()
+  let m: RegExpMatchArray | null
+
+  if (/\b(delete|remove|get rid of|cancel)\b/.test(lower)) {
+    return { type: 'delete', query: lower.replace(/^.*?(delete|remove|get rid of|cancel)\s+(the\s+)?(task\s+)?(to\s+)?/, '') }
+  }
+  // Checked before rename, which would otherwise swallow "change priority of X to high" and "change X to friday".
+  if ((m = lower.match(/priority of (.+?) to (high|medium|low)/)) || (m = lower.match(/make (.+?) (high|medium|low) priority/))) {
+    return { type: 'priority', query: m[1], level: m[2] as Priority }
+  }
+  if ((m = lower.match(new RegExp(`\\b(?:move|change|set)\\s+(.+?)\\s+(?:due date\\s+)?to\\s+(${DUE_TARGET})[.!?]*$`)))) {
+    return { type: 'due', query: m[1], due: parseDue(m[2], now)?.value ?? null }
+  }
+  if ((m = text.trim().match(/^(?:rename|edit|change)\s+(.+?)\s+to\s+(.+)$/i))) {
+    return { type: 'rename', query: m[1].toLowerCase(), title: titleCase(stripPunct(m[2])) }
+  }
+  if (/\b(reopen|not done|undo complete|wasn't done|isn't done)\b/.test(lower)) {
+    return { type: 'reopen', query: lower.replace(/^.*?(reopen|not done|undo complete)\s+/, '') }
+  }
+  if (
+    /\b(done|complete|finished|check off|checked off|mark .* off)\b/.test(lower) &&
+    !/\b(remind|add|don't forget|dont forget|need to)\b/.test(lower)
+  ) {
+    const q = lower.replace(/^.*?(mark|check off|finish|complete)\s+/, '').replace(/\s+(as\s+)?(done|complete|finished|off)\b.*/, '')
+    return { type: 'complete', query: q || lower }
+  }
+  if (/^(what|show|list|how many|do i have)\b/.test(lower)) return { type: 'ask', question: lower }
+
+  return { type: 'add', draft: parseTaskDraft(text, now) }
+}
+
+export function findMatches(tasks: Task[], query: string, { includeDone = false } = {}): Task[] {
+  const words = query
+    .toLowerCase()
+    .split(/\s+/)
+    .filter((w) => w.length > 2 && !STOPWORDS.has(w))
+  if (words.length === 0) return []
+  return tasks.filter((t) => (includeDone || !t.done) && words.some((w) => t.title.toLowerCase().includes(w)))
+}
+
+const ORDINALS: Record<string, number> = { first: 1, second: 2, third: 3, fourth: 4 }
+
+/** Picks one of `matches` from a reply like "2", "the second one" or a word from the title. */
+export function resolveChoice(reply: string, matches: Task[]): Task | null {
+  const lower = reply.toLowerCase().trim()
+  const num = lower.match(/^(\d+)/) ?? lower.match(/\b(first|second|third|fourth)\b/)
+  if (num) {
+    const idx = /^\d+$/.test(num[1]) ? parseInt(num[1], 10) : ORDINALS[num[1]]
+    if (matches[idx - 1]) return matches[idx - 1]
+  }
+  return matches.find((t) => lower.includes(t.title.toLowerCase().split(' ')[0])) ?? null
+}

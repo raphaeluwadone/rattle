@@ -1,0 +1,91 @@
+.box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border-subtle);
+}
+
+.row {
+  display: flex;
+  gap: 10px;
+}
+
+.input {
+  flex: 1;
+  min-width: 0;
+  background: var(--field);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 13px 16px;
+  color: var(--text);
+  font-size: 14.5px;
+  font-family: var(--font-ui);
+}
+
+.more {
+  width: 48px;
+  flex-shrink: 0;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: border-color 0.15s, color 0.15s;
+}
+
+.more:hover {
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+.moreOpen,
+.moreOpen:hover {
+  background: var(--accent-fill);
+  color: var(--accent-text-strong);
+}
+
+.add {
+  padding: 0 22px;
+  flex-shrink: 0;
+}
+
+.advanced {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px;
+  animation: vt-pop 0.2s ease;
+}
+
+.label {
+  font-size: 11.5px;
+  color: var(--text-label);
+  margin-bottom: 5px;
+}
+
+.legend {
+  display: flex;
+  gap: 5px;
+  margin-top: 6px;
+  flex-wrap: wrap;
+}
+
+.legendPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: oklch(80% 0.02 30);
+  font-size: 11.5px;
+}
+
+.legendPill:hover {
+  border-color: var(--accent);
+}
