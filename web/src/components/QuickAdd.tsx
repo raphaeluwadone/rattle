@@ -26,6 +26,7 @@ export function QuickAdd({ onAdd }: { onAdd: (draft: TaskDraft) => void }) {
             due: due || null,
             priority: priority || null,
             project: project.trim() ? titleCase(project.trim()) : null,
+            steps: [],
           }
         : parseTaskDraft(value, new Date(), { keepLeadIn: true }),
     )

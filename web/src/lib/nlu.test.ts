@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { respond } from './assistant'
-import { findMatches, parseIntent, parseTaskDraft, resolveChoice } from './nlu'
+import { findMatches, parseIntent, parseTaskDraft, resolveChoice, splitList } from './nlu'
 import type { Task } from './types'
 
 // Wednesday 2026-10-28
@@ -26,6 +26,7 @@ describe('parseTaskDraft', () => {
       due: '2026-10-29',
       priority: 'high',
       project: 'Work',
+      steps: [],
     })
   })
 
@@ -43,6 +44,66 @@ describe('parseTaskDraft', () => {
     expect(parseTaskDraft('add salt', NOW, { keepLeadIn: true }).title).toBe('Add salt')
     expect(parseTaskDraft('add salt', NOW).title).toBe('Salt')
   })
+})
+
+describe('checklists', () => {
+  it('splits spoken lists on "and" and "then" as well as commas', () => {
+    expect(splitList('passport charger and socks')).toEqual(['Passport charger', 'Socks'])
+    expect(splitList('plug it in, install drivers, and then print a test page.')).toEqual([
+      'Plug it in',
+      'Install drivers',
+      'Print a test page',
+    ])
+  })
+
+  it('reads "with steps" when creating a task', () => {
+    expect(parseTaskDraft('remind me to pack for the trip with steps passport and charger and socks', NOW)).toMatchObject({
+      title: 'Pack for the trip',
+      steps: ['Passport', 'Charger', 'Socks'],
+    })
+    expect(parseTaskDraft('set up the printer with a checklist of plug it in then install drivers', NOW).steps).toEqual([
+      'Plug it in',
+      'Install drivers',
+    ])
+  })
+
+  it('still picks out the due date and priority around the list', () => {
+    expect(parseTaskDraft('pack for the trip tomorrow with items passport and socks, high priority', NOW)).toEqual({
+      title: 'Pack for the trip',
+      due: '2026-10-29',
+      priority: 'high',
+      project: null,
+      steps: ['Passport', 'Socks'],
+    })
+  })
+
+  it('reads a typed list after a colon', () => {
+    expect(parseTaskDraft('Groceries: eggs, bread, milk', NOW, { keepLeadIn: true })).toMatchObject({
+      title: 'Groceries',
+      steps: ['Eggs', 'Bread', 'Milk'],
+    })
+  })
+
+  it('leaves ordinary titles alone', () => {
+    expect(parseTaskDraft('meet with Sam and Alex', NOW)).toMatchObject({ title: 'Meet with Sam and Alex', steps: [] })
+    expect(parseTaskDraft('Todo: buy bread and milk', NOW, { keepLeadIn: true }).steps).toEqual([])
+  })
+
+  it.each([
+    ['add eggs and bread to the shopping list', { query: 'shopping', steps: ['Eggs', 'Bread'] }],
+    ['add milk to groceries', { query: 'groceries', steps: ['Milk'] }],
+    ['add a step to the printer task: test print', { query: 'printer', steps: ['Test print'] }],
+    ['add items to the trip list sunscreen and a hat', { query: 'trip', steps: ['Sunscreen', 'Hat'] }],
+  ])('%s', (text, expected) => {
+    expect(parseIntent(text, NOW)).toEqual({ type: 'addSteps', ...expected })
+  })
+
+  it.each(['add a task to call mom', 'add a reminder to call the bank', 'add milk to my list', 'add call mom to my to do list', 'add the dentist to friday'])(
+    '%s is a new task',
+    (text) => {
+      expect(parseIntent(text, NOW).type).toBe('add')
+    },
+  )
 })
 
 describe('parseIntent', () => {
@@ -106,7 +167,7 @@ describe('respond', () => {
     const reply = respond('buy oat milk tomorrow', tasks, null, NOW)
     expect(reply.change?.effect).toEqual({
       kind: 'create',
-      draft: { title: 'Buy oat milk', due: '2026-10-29', priority: null, project: null },
+      draft: { title: 'Buy oat milk', due: '2026-10-29', priority: null, project: null, steps: [] },
     })
     expect(reply.change?.toast).toBe('Added: Buy oat milk')
   })
@@ -124,6 +185,21 @@ describe('respond', () => {
 
     const second = respond('2', tasks, first.pending!, NOW)
     expect(second.change?.effect).toMatchObject({ kind: 'remove', task: { title: 'Call mom' } })
+  })
+
+  it('adds checklist items to a matching task', () => {
+    const list = [task('Shopping', { subtasks: [{ id: 's1', title: 'Eggs', done: true }] })]
+    const reply = respond('add bread and milk to the shopping list', list, null, NOW)
+    expect(reply.change?.effect).toMatchObject({
+      kind: 'update',
+      patch: { subtasks: [{ title: 'Eggs', done: true }, { title: 'Bread', done: false }, { title: 'Milk', done: false }] },
+    })
+    expect(reply.change?.toast).toBe('Added 2 checklist items to Shopping')
+  })
+
+  it('starts the list when there is no task to add to', () => {
+    const reply = respond('add bread to groceries', tasks, null, NOW)
+    expect(reply.change?.effect).toMatchObject({ kind: 'create', draft: { title: 'Groceries', steps: ['Bread'] } })
   })
 
   it('says so when nothing matches', () => {

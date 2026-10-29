@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { TaskRepository } from '../data/taskRepository'
-import type { Change } from '../lib/assistant'
+import { toSubtasks, type Change } from '../lib/assistant'
 import type { TaskDraft } from '../lib/nlu'
 import type { Task, TaskPatch } from '../lib/types'
 import { useLatest } from './useLatest'
@@ -50,12 +50,12 @@ export function useTasks(repo: TaskRepository, onError: (message: string) => voi
       persist(() => repo.remove(task.id))
       return () => insert(task)
     }
-    const create = (draft: TaskDraft): Undo => {
+    const create = ({ steps, ...draft }: TaskDraft): Undo => {
       const task: Task = {
         id: crypto.randomUUID(),
         done: false,
         notes: '',
-        subtasks: [],
+        subtasks: toSubtasks(steps),
         createdAt: new Date().toISOString(),
         ...draft,
       }

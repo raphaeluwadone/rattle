@@ -13,6 +13,8 @@ export interface TaskDraft {
   due: string | null
   priority: Priority | null
   project: string | null
+  /** Checklist items. */
+  steps: string[]
 }
 
 export type Intent =
@@ -24,6 +26,7 @@ export type Intent =
   | { type: 'reopen'; query: string }
   | { type: 'complete'; query: string }
   | { type: 'ask'; question: string }
+  | { type: 'addSteps'; query: string; steps: string[] }
 
 export const titleCase = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 export const stripPunct = (s: string) => s.replace(/[.!?]+$/, '').trim()
@@ -82,6 +85,29 @@ export function parseProject(text: string): Found<string> | null {
   return null
 }
 
+const MAX_STEPS = 20
+const STEPS_INTRO = /\s+(?:with|including)\s+(?:the\s+)?(?:steps?|items?|subtasks?|(?:a\s+)?checklist(?:\s+of)?)\s*:?\s+/i
+
+/** Splits "eggs, bread and then milk" into items. Speech rarely adds commas, so "and" and "then" split too. */
+export function splitList(text: string): string[] {
+  return stripPunct(text)
+    .split(/\s*[,;]\s*(?:and then\s+|and\s+|then\s+)?|\s+and then\s+|\s+then\s+|\s+and\s+/i)
+    .map((s) => stripPunct(s.replace(/^(?:also\s+|next\s+|finally\s+)?(?:an?\s+|some\s+)?/i, '')))
+    .filter(Boolean)
+    .slice(0, MAX_STEPS)
+    .map(titleCase)
+}
+
+const NOT_A_LIST = /^(?:to[- ]?do|reminder|note|task)$/i
+
+/** "Pack for the trip with steps passport and socks", or typed as "Pack for the trip: passport, socks". */
+function splitSteps(text: string): { head: string; steps: string[] } {
+  const m = text.match(STEPS_INTRO) ?? text.match(/\s*:\s+(?=\S+.*(?:,|\s(?:and|then)\s))/i)
+  if (m?.index === undefined || NOT_A_LIST.test(text.slice(0, m.index))) return { head: text, steps: [] }
+  const steps = splitList(text.slice(m.index + m[0].length))
+  return steps.length ? { head: text.slice(0, m.index), steps } : { head: text, steps: [] }
+}
+
 const LEAD_IN =
   /^(please\s+)?(can you\s+)?(add\s+)?(remind me to|i need to|i've got to|i gotta|don't forget to|dont forget to|todo:?|add a task to|add task|add)\s+/i
 
@@ -95,20 +121,30 @@ export function parseTaskDraft(raw: string, now: Date, { keepLeadIn = false } = 
   const project = parseProject(text)
   if (project) text = text.replace(new RegExp(escapeRe(project.matched), 'i'), '')
   if (!keepLeadIn) text = text.replace(LEAD_IN, '')
-  text = stripPunct(
+  const { head, steps } = splitSteps(
     text
       .replace(/(\s*,)+/g, ',')
       .replace(/^[\s,]+|[\s,]+$/g, '')
       .replace(/\s+/g, ' '),
   )
+  text = stripPunct(head.replace(/[\s,:]+$/, ''))
   if (!text) text = stripPunct(raw)
   return {
     title: titleCase(text),
     due: due?.value ?? null,
     priority: priority?.value ?? null,
     project: project?.value ?? null,
+    steps,
   }
 }
+
+// "add a step to the printer task: test print"
+const ADD_STEPS_TO =
+  /^(?:please\s+)?add\s+(?:a\s+|another\s+|some\s+)?(?:steps?|items?|subtasks?)\s+to\s+(?:the\s+|my\s+)?(.+?)\s+(?:task|list|checklist)\s*:?\s+(.+)$/i
+// "add eggs and bread to the shopping list"
+const ADD_TO = /^(?:please\s+)?add\s+(.+?)\s+to\s+(?:the\s+|my\s+)?(.+?)(?:\s+(?:task|list|checklist))?[.!?]*$/i
+const NOT_A_STEP = /^(?:an?\s+|the\s+)?(?:task|todo|to-do|reminder|note)$/i
+const GENERIC_LIST = /^(?:to[- ]?dos?|tasks?)?\s*(?:list)?$/i
 
 export function parseIntent(text: string, now: Date): Intent {
   const lower = text.toLowerCase()
@@ -116,6 +152,12 @@ export function parseIntent(text: string, now: Date): Intent {
 
   if (/\b(delete|remove|get rid of|cancel)\b/.test(lower)) {
     return { type: 'delete', query: lower.replace(/^.*?(delete|remove|get rid of|cancel)\s+(the\s+)?(task\s+)?(to\s+)?/, '') }
+  }
+  if ((m = text.trim().match(ADD_STEPS_TO))) {
+    return { type: 'addSteps', query: m[1].toLowerCase(), steps: splitList(m[2]) }
+  }
+  if ((m = text.trim().match(ADD_TO)) && !NOT_A_STEP.test(m[1]) && !GENERIC_LIST.test(m[2]) && !parseDue(m[2], now)) {
+    return { type: 'addSteps', query: m[2].toLowerCase(), steps: splitList(m[1]) }
   }
   // Checked before rename, which would otherwise swallow "change priority of X to high" and "change X to friday".
   if ((m = lower.match(/priority of (.+?) to (high|medium|low)/)) || (m = lower.match(/make (.+?) (high|medium|low) priority/))) {

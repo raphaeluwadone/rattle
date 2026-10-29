@@ -5,11 +5,12 @@ import {
   WITTY_EDIT,
   WITTY_NOMATCH,
   WITTY_REOPEN,
+  WITTY_STEPS,
   pick,
 } from './copy'
 import { dayOffset, isOverdue } from './dates'
-import { findMatches, parseIntent, resolveChoice, type TaskDraft } from './nlu'
-import type { Task, TaskPatch } from './types'
+import { findMatches, parseIntent, resolveChoice, titleCase, type TaskDraft } from './nlu'
+import type { Subtask, Task, TaskPatch } from './types'
 
 export type Effect =
   | { kind: 'create'; draft: TaskDraft }
@@ -21,7 +22,7 @@ export interface Change {
   toast: string
 }
 
-type Verb = 'delete' | 'complete' | 'reopen' | 'edit'
+type Verb = 'delete' | 'complete' | 'reopen' | 'edit' | 'addSteps'
 
 export interface Pending {
   matches: Task[]
@@ -42,9 +43,22 @@ const POOLS: Record<Verb, string[]> = {
   complete: WITTY_COMPLETE,
   reopen: WITTY_REOPEN,
   edit: WITTY_EDIT,
+  addSteps: WITTY_STEPS,
 }
 
-export const addChange = (draft: TaskDraft): Change => ({ effect: { kind: 'create', draft }, toast: `Added: ${draft.title}` })
+const itemCount = (n: number) => `${n} checklist item${n === 1 ? '' : 's'}`
+
+export const addChange = (draft: TaskDraft): Change => ({
+  effect: { kind: 'create', draft },
+  toast: draft.steps.length ? `Added: ${draft.title}, with ${itemCount(draft.steps.length)}` : `Added: ${draft.title}`,
+})
+
+export const toSubtasks = (titles: string[]): Subtask[] => titles.map((title) => ({ id: crypto.randomUUID(), title, done: false }))
+
+const addStepsChange = (t: Task, steps: string[]): Change => ({
+  effect: { kind: 'update', task: t, patch: { subtasks: [...t.subtasks, ...toSubtasks(steps)] } },
+  toast: steps.length === 1 ? `Added to ${t.title}: ${steps[0]}` : `Added ${itemCount(steps.length)} to ${t.title}`,
+})
 
 function onQuery(tasks: Task[], query: string, verb: Verb, act: Pending['act'], includeDone = false): Reply {
   if (!query.trim()) return { text: 'Which task do you mean?' }
@@ -111,6 +125,13 @@ export function respond(text: string, tasks: Task[], pending: Pending | null, no
       return onQuery(tasks, intent.query, 'complete', (t) =>
         t.done ? null : { effect: { kind: 'update', task: t, patch: { done: true } }, toast: `Completed: ${t.title}` },
       )
+    case 'addSteps': {
+      if (findMatches(tasks, intent.query).length === 0) {
+        const draft = { title: titleCase(intent.query), due: null, priority: null, project: null, steps: intent.steps }
+        return { text: `No "${draft.title}" task yet, so I started one.`, change: addChange(draft) }
+      }
+      return onQuery(tasks, intent.query, 'addSteps', (t) => addStepsChange(t, intent.steps))
+    }
     case 'ask':
       return { text: answer(intent.question, tasks, now) }
     case 'add':

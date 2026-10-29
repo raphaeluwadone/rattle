@@ -16,6 +16,7 @@ export const WITTY_COMPLETE = [
 export const WITTY_REOPEN = ['Reopened. No judgment.', 'Back on the list it goes.', "Undone. We've all been there."]
 export const WITTY_DELETE = ['Gone. Like it never happened.', 'Deleted. Out of sight, out of mind.', 'Removed. Tidy.']
 export const WITTY_EDIT = ['Updated.', 'Retitled. New name, same procrastination.', 'Changed it.']
+export const WITTY_STEPS = ['On the checklist.', 'Added. The list grows.', 'Got it, tacked on.']
 export const WITTY_NOMATCH = [
   "I don't see anything like that on your list.",
   "Couldn't find that one. Want to add it instead?",
