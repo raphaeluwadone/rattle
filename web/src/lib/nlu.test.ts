@@ -83,6 +83,14 @@ describe('findMatches / resolveChoice', () => {
     expect(findMatches(tasks, 'the task')).toEqual([])
   })
 
+  it('falls back to near-miss words when nothing matches exactly', () => {
+    const more = [...tasks, task('Order groceries'), task("Book doctor's appointment")]
+    expect(findMatches(more, 'the dentists').map((t) => t.title)).toEqual(['Call the dentist'])
+    expect(findMatches(more, 'grocerys').map((t) => t.title)).toEqual(['Order groceries'])
+    expect(findMatches(more, 'doctors appointment').map((t) => t.title)).toEqual(["Book doctor's appointment"])
+    expect(findMatches(more, 'calm')).toEqual([])
+  })
+
   it('picks by number, ordinal or word', () => {
     const matches = tasks.slice(0, 2)
     expect(resolveChoice('2', matches)?.title).toBe('Call mom')

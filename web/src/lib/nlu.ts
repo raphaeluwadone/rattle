@@ -148,7 +148,32 @@ export function findMatches(tasks: Task[], query: string, { includeDone = false 
     .split(/\s+/)
     .filter((w) => w.length > 2 && !STOPWORDS.has(w))
   if (words.length === 0) return []
-  return tasks.filter((t) => (includeDone || !t.done) && words.some((w) => t.title.toLowerCase().includes(w)))
+  const candidates = tasks.filter((t) => includeDone || !t.done)
+  const exact = candidates.filter((t) => words.some((w) => t.title.toLowerCase().includes(w)))
+  if (exact.length > 0) return exact
+  // Speech mishears plurals, possessives and spellings, so fall back to near-miss words.
+  return candidates.filter((t) => {
+    const titleWords = t.title.toLowerCase().split(/[^a-z0-9']+/)
+    return words.some((w) => titleWords.some((tw) => isNearMiss(w, tw)))
+  })
+}
+
+function isNearMiss(a: string, b: string): boolean {
+  const shorter = Math.min(a.length, b.length)
+  if (shorter < 5) return false
+  return editDistance(a, b) <= (shorter >= 7 ? 2 : 1)
+}
+
+function editDistance(a: string, b: string): number {
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j)
+  for (let i = 1; i <= a.length; i++) {
+    const row = [i]
+    for (let j = 1; j <= b.length; j++) {
+      row[j] = Math.min(prev[j] + 1, row[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1))
+    }
+    prev = row
+  }
+  return prev[b.length]
 }
 
 const ORDINALS: Record<string, number> = { first: 1, second: 2, third: 3, fourth: 4 }
