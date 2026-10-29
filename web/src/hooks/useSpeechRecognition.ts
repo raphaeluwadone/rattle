@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { createDictation, type Recognition } from '../lib/dictation'
+import { createDictation, SILENCE_MS, silentRecognition, speechLang, type Recognition, type SpeechError } from '../lib/dictation'
 import { useLatest } from './useLatest'
 
 type RecognitionCtor = new () => Recognition
@@ -9,32 +9,40 @@ function getRecognitionCtor(): RecognitionCtor | undefined {
   return w.SpeechRecognition ?? w.webkitSpeechRecognition
 }
 
-/** Tap to start, tap again (or pause for a few seconds) to send. Without browser support, `listening` still toggles so the mic animates. */
-export function useSpeechRecognition(onFinal: (text: string) => void) {
+interface Options {
+  onFinal: (text: string) => void
+  onError: (error: SpeechError) => void
+}
+
+/** Hold to talk and send on release, or tap to start and tap again (or pause) to send. */
+export function useSpeechRecognition(options: Options) {
   const [supported] = useState(() => getRecognitionCtor() !== undefined)
   const [listening, setListening] = useState(false)
   const [interim, setInterim] = useState('')
   const dictation = useRef<ReturnType<typeof createDictation> | null>(null)
-  const onFinalRef = useLatest(onFinal)
+  const latest = useLatest(options)
 
   useEffect(() => {
     const Ctor = getRecognitionCtor()
-    if (!Ctor) return
-    const d = createDictation(new Ctor(), {
-      onTranscript: setInterim,
-      onListeningChange: setListening,
-      onFinal: (text) => onFinalRef.current(text),
-    })
+    const d = createDictation(
+      Ctor ? new Ctor() : silentRecognition(),
+      {
+        onTranscript: setInterim,
+        onListeningChange: setListening,
+        onFinal: (text) => latest.current.onFinal(text),
+        onError: (error) => latest.current.onError(error),
+      },
+      SILENCE_MS,
+      speechLang(navigator.languages),
+    )
     dictation.current = d
     return () => d.dispose()
-  }, [onFinalRef])
+  }, [latest])
 
-  const toggle = () => {
-    const d = dictation.current
-    if (!d) return setListening((l) => !l)
-    if (listening) d.finish()
-    else d.start()
-  }
+  const press = () => dictation.current?.press()
+  const release = () => dictation.current?.release()
+  /** For Enter on the mic button: start, or send. */
+  const toggle = () => (listening ? dictation.current?.finish() : dictation.current?.start())
 
-  return { supported, listening, interim, toggle }
+  return { supported, listening, interim, press, release, toggle }
 }

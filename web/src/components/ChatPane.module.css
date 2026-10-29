@@ -105,6 +105,9 @@
   align-items: center;
   justify-content: center;
   animation: vt-idle-wobble 4s ease-in-out infinite;
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
 }
 
 .micOn {

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createDictation, type Recognition } from './dictation'
+import { createDictation, HOLD_MS, speechLang, type Recognition, type SpeechError } from './dictation'
 
 class FakeRecognition implements Recognition {
   continuous = false
@@ -38,16 +38,19 @@ let rec: FakeRecognition
 let sent: string[]
 let transcript: string
 let listening: boolean
+let errors: SpeechError[]
 
-const setup = () =>
+const setup = (lang?: string) =>
   createDictation(
     rec,
     {
       onTranscript: (t) => (transcript = t),
       onListeningChange: (l) => (listening = l),
       onFinal: (t) => sent.push(t),
+      onError: (e) => errors.push(e),
     },
     4000,
+    lang,
   )
 
 beforeEach(() => {
@@ -56,6 +59,7 @@ beforeEach(() => {
   sent = []
   transcript = ''
   listening = false
+  errors = []
 })
 afterEach(() => vi.useRealTimers())
 
@@ -140,5 +144,94 @@ describe('dictation', () => {
     for (let i = 0; i < 10; i++) if (rec.running) rec.endOnItsOwn()
     expect(listening).toBe(false)
     expect(rec.starts).toBeLessThanOrEqual(6)
+  })
+
+  it('reports why it gave up', () => {
+    const d = setup()
+    d.start()
+    rec.onerror?.({ error: 'not-allowed' })
+    d.start()
+    rec.onerror?.({ error: 'audio-capture' })
+    d.start()
+    rec.onerror?.({ error: 'network' })
+    expect(errors).toEqual(['blocked', 'no-mic', 'network'])
+  })
+
+  it('keeps going through a short no-speech error', () => {
+    const d = setup()
+    d.start()
+    rec.onerror?.({ error: 'no-speech' })
+    rec.endOnItsOwn()
+    expect(listening).toBe(true)
+    expect(errors).toEqual([])
+  })
+
+  it('says it heard nothing when the browser keeps ending without speech', () => {
+    const d = setup()
+    d.start()
+    for (let i = 0; i < 10; i++) if (rec.running) rec.endOnItsOwn()
+    expect(errors).toEqual(['no-speech'])
+  })
+
+  it('listens in the language it is given', () => {
+    setup('en-GB')
+    expect(rec.lang).toBe('en-GB')
+  })
+})
+
+describe('hold and tap', () => {
+  it('sends on release after a hold', () => {
+    const d = setup()
+    d.press()
+    rec.say('buy stamps')
+    vi.advanceTimersByTime(HOLD_MS + 500)
+    d.release()
+    expect(sent).toEqual(['buy stamps'])
+    expect(listening).toBe(false)
+  })
+
+  it('does not send on a pause while still held', () => {
+    const d = setup()
+    d.press()
+    rec.say('call the')
+    vi.advanceTimersByTime(10_000)
+    expect(sent).toEqual([])
+    rec.say('plumber')
+    d.release()
+    expect(sent).toEqual(['call the plumber'])
+  })
+
+  it('keeps listening after a tap and sends on the next tap', () => {
+    const d = setup()
+    d.press()
+    vi.advanceTimersByTime(100)
+    d.release()
+    expect(listening).toBe(true)
+    rec.say('water the plants')
+    d.press()
+    d.release()
+    expect(sent).toEqual(['water the plants'])
+    expect(listening).toBe(false)
+  })
+
+  it('sends after the silence when a tap left it open', () => {
+    const d = setup()
+    d.press()
+    d.release()
+    rec.say('book flights')
+    vi.advanceTimersByTime(4000)
+    expect(sent).toEqual(['book flights'])
+  })
+})
+
+describe('speechLang', () => {
+  it("picks the user's English variant", () => {
+    expect(speechLang(['en-GB', 'en'])).toBe('en-GB')
+    expect(speechLang(['fr-FR', 'en-AU'])).toBe('en-AU')
+  })
+
+  it('falls back to US English', () => {
+    expect(speechLang(['fr-FR', 'de'])).toBe('en-US')
+    expect(speechLang([])).toBe('en-US')
   })
 })

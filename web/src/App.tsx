@@ -6,17 +6,30 @@ import { TaskPane } from './components/TaskPane'
 import { Toast } from './components/Toast'
 import type { TaskRepository } from './data/taskRepository'
 import { useAssistant } from './hooks/useAssistant'
+import { useLatest } from './hooks/useLatest'
 import { usePersistentState } from './hooks/usePersistentState'
 import { useSpeechRecognition } from './hooks/useSpeechRecognition'
 import { useSpeechSynthesis } from './hooks/useSpeechSynthesis'
 import { useTasks } from './hooks/useTasks'
 import { useToast } from './hooks/useToast'
 import { addChange } from './lib/assistant'
-import { CLEARED, GREETING, NO_SPEECH, overdueGreeting, pick, VOICE_PREVIEW, WITTY_ADD } from './lib/copy'
+import { cleanTranscript } from './lib/cleanup'
+import {
+  CLEARED,
+  GREETING,
+  NO_SPEECH,
+  overdueGreeting,
+  pick,
+  SPEECH_ERRORS,
+  VOICE_PREVIEW,
+  WITTY_ADD,
+} from './lib/copy'
 import { isOverdue } from './lib/dates'
 import type { TaskDraft } from './lib/nlu'
 import type { GroupBy, Task, TaskPatch } from './lib/types'
 import styles from './App.module.css'
+
+const INTERACTIVE = 'input, textarea, select, button, a[href], [contenteditable], [role="checkbox"], [role="button"], dialog'
 
 interface Props {
   repo: TaskRepository
@@ -37,7 +50,13 @@ export default function App({ repo, email, onSignOut }: Props) {
   const toast = useToast()
   const store = useTasks(repo, toast.show)
   const assistant = useAssistant({ tasks: store.tasks, apply: store.apply, speak, notify: toast.show })
-  const speech = useSpeechRecognition(assistant.handle)
+  const speech = useSpeechRecognition({
+    onFinal: (text) => {
+      const clean = cleanTranscript(text)
+      if (clean) assistant.handle(clean)
+    },
+    onError: (error) => assistant.say(SPEECH_ERRORS[error]),
+  })
 
   const greeted = useRef(false)
   useEffect(() => {
@@ -50,13 +69,48 @@ export default function App({ repo, email, onSignOut }: Props) {
     return () => window.clearTimeout(id)
   }, [store.loaded, store.tasks, nudges, assistant])
 
-  const toggleMic = () => {
+  const warnIfUnsupported = () => {
     if (!speech.supported && !speech.listening && !warnedNoSpeech.current) {
       warnedNoSpeech.current = true
       assistant.say(NO_SPEECH)
     }
-    speech.toggle()
   }
+  const mic = {
+    press: () => {
+      warnIfUnsupported()
+      speech.press()
+    },
+    release: speech.release,
+    toggle: () => {
+      warnIfUnsupported()
+      speech.toggle()
+    },
+  }
+
+  const micRef = useLatest(settingsOpen ? null : mic)
+  useEffect(() => {
+    // Space is push-to-talk unless it would type text or activate a focused control.
+    const isTalkKey = (e: KeyboardEvent) =>
+      e.code === 'Space' &&
+      e.target instanceof Element &&
+      (e.target.closest('[data-push-to-talk]') !== null || e.target.closest(INTERACTIVE) === null)
+    const down = (e: KeyboardEvent) => {
+      if (!micRef.current || !isTalkKey(e)) return
+      e.preventDefault()
+      if (!e.repeat) micRef.current.press()
+    }
+    const up = (e: KeyboardEvent) => {
+      if (!micRef.current || !isTalkKey(e)) return
+      e.preventDefault()
+      micRef.current.release()
+    }
+    window.addEventListener('keydown', down)
+    window.addEventListener('keyup', up)
+    return () => {
+      window.removeEventListener('keydown', down)
+      window.removeEventListener('keyup', up)
+    }
+  }, [micRef])
 
   const quickAdd = (draft: TaskDraft) => {
     const change = addChange(draft)
@@ -99,7 +153,9 @@ export default function App({ repo, email, onSignOut }: Props) {
           listening={speech.listening}
           interim={speech.interim}
           speechSupported={speech.supported}
-          onToggleMic={toggleMic}
+          onMicPress={mic.press}
+          onMicRelease={mic.release}
+          onMicToggle={mic.toggle}
           onSend={assistant.handle}
         />
       </main>

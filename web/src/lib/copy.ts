@@ -1,3 +1,5 @@
+import type { SpeechError } from './dictation'
+
 export const WITTY_ADD = [
   'Noted. Added to the pile.',
   "Done. One more thing to pretend you'll get to today.",
@@ -20,10 +22,16 @@ export const WITTY_NOMATCH = [
   'Nothing matches that. Double-check the name?',
 ]
 
-export const GREETING = "Hey, I'm listening whenever you're ready. Type below or tap the mic."
+export const GREETING = "Hey, I'm listening whenever you're ready. Type below, or hold the mic (or Space) and talk."
 export const overdueGreeting = (n: number) =>
   `Morning. You've got ${n} overdue task${n > 1 ? 's' : ''} giving you the side-eye. Want to tackle one, or just talk to me?`
 export const NO_SPEECH = "Voice capture isn't available in this browser, so the mic is just for show. Type below to add something."
+export const SPEECH_ERRORS: Record<SpeechError, string> = {
+  blocked: "I can't hear you: mic access is blocked. Allow it in your browser's site settings and try again.",
+  'no-mic': "I can't find a microphone. Plug one in, or check which one your browser is using.",
+  network: 'Voice needs a connection and I lost it. Try again, or type below.',
+  'no-speech': "I didn't catch anything, so I stopped listening. Tap the mic when you're ready.",
+}
 export const VOICE_PREVIEW = "Hey, this is how I'll sound from now on: quirky and carefree, as promised."
 export const CLEARED = 'Wiped the slate clean. Scary, but refreshing.'
 

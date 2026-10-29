@@ -1,5 +1,5 @@
 import { Microphone, PaperPlaneRight } from '@phosphor-icons/react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import type { Message } from '../lib/types'
 import styles from './ChatPane.module.css'
 import { cx } from '../lib/cx'
@@ -11,11 +11,22 @@ interface Props {
   listening: boolean
   interim: string
   speechSupported: boolean
-  onToggleMic: () => void
+  onMicPress: () => void
+  onMicRelease: () => void
+  onMicToggle: () => void
   onSend: (text: string) => void
 }
 
-export function ChatPane({ messages, listening, interim, speechSupported, onToggleMic, onSend }: Props) {
+export function ChatPane({
+  messages,
+  listening,
+  interim,
+  speechSupported,
+  onMicPress,
+  onMicRelease,
+  onMicToggle,
+  onSend,
+}: Props) {
   const [value, setValue] = useState('')
   const [rippleKey, setRippleKey] = useState(0)
   const logRef = useRef<HTMLDivElement>(null)
@@ -32,9 +43,11 @@ export function ChatPane({ messages, listening, interim, speechSupported, onTogg
     onSend(text)
   }
 
-  const tapMic = () => {
+  const pressMic = (e: PointerEvent<HTMLButtonElement>) => {
+    if (e.button !== 0) return
+    e.currentTarget.setPointerCapture(e.pointerId)
     setRippleKey((k) => k + 1)
-    onToggleMic()
+    onMicPress()
   }
 
   return (
@@ -67,10 +80,19 @@ export function ChatPane({ messages, listening, interim, speechSupported, onTogg
         <button
           type="button"
           aria-label={listening ? 'Send what I said' : 'Start listening'}
-          title={listening ? 'Tap to send, or pause for a few seconds' : undefined}
+          title={listening ? 'Tap to send, or pause for a few seconds' : 'Hold to talk (or hold Space), or tap to start'}
           aria-pressed={listening}
+          data-push-to-talk
           className={cx(styles.mic, listening && styles.micOn)}
-          onClick={tapMic}
+          onPointerDown={pressMic}
+          onPointerUp={onMicRelease}
+          onPointerCancel={onMicRelease}
+          onContextMenu={(e) => e.preventDefault()}
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter') return
+            e.preventDefault()
+            onMicToggle()
+          }}
         >
           {rippleKey > 0 && <span key={rippleKey} className={styles.ripple} />}
           <Microphone size={20} weight={listening ? 'fill' : 'regular'} />
