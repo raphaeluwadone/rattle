@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { respond } from './assistant'
+import type { AgendaEvent } from './agenda'
+import { respond, type Context } from './assistant'
 import { findMatches, parseIntent, parseTaskDraft, resolveChoice, splitList } from './nlu'
+import type { PrItem } from './prs'
 import type { Task } from './types'
 
 // Wednesday 2026-10-28
@@ -213,5 +215,77 @@ describe('respond', () => {
     expect(respond("what's overdue", list, null, NOW).text).toBe('Overdue: Late one.')
     expect(respond('what is due today', list, null, NOW).text).toBe('Today: Now one.')
     expect(respond('how many tasks', list, null, NOW).text).toBe("You've got 2 open tasks, 1 of them overdue.")
+  })
+})
+
+describe('PR and calendar questions', () => {
+  const pr = (id: string, extra: Partial<PrItem> = {}): PrItem => ({
+    id,
+    repo: 'acme/web',
+    number: 7,
+    title: id,
+    url: 'https://github.com/acme/web/pull/7',
+    status: 'failed',
+    section: 'needs',
+    role: 'author',
+    reason: '',
+    unreadCount: 0,
+    latestEventId: 0,
+    lastActivityAt: '2026-10-28T09:00:00.000Z',
+    snoozed: false,
+    ...extra,
+  })
+  const at = (day: number, h: number) => new Date(2026, 9, day, h, 0).toISOString()
+  const event = (title: string, start: string, end: string, allDay = false): AgendaEvent => ({
+    id: title,
+    title,
+    start,
+    end,
+    allDay,
+    location: null,
+    url: null,
+    meetUrl: null,
+  })
+  const connected = (events: AgendaEvent[]): Context => ({ prs: [], calendar: { status: 'connected', events } })
+
+  it('recognises questions about PRs and the calendar, and leaves commands alone', () => {
+    expect(parseIntent('which PRs need me?', NOW).type).toBe('askPrs')
+    expect(parseIntent('do I have any pull requests to review', NOW).type).toBe('askPrs')
+    expect(parseIntent("what's on my calendar tomorrow", NOW)).toEqual({ type: 'askCalendar', day: '2026-10-29' })
+    expect(parseIntent('any meetings today?', NOW)).toEqual({ type: 'askCalendar', day: '2026-10-28' })
+    expect(parseIntent('review the PR template', NOW).type).toBe('add')
+    expect(parseIntent('what is overdue', NOW).type).toBe('ask')
+  })
+
+  it('turns "add X to my calendar" into a task instead of a list called Calendar', () => {
+    const intent = parseIntent('add dentist appointment to my calendar friday', NOW)
+    expect(intent).toMatchObject({ type: 'addToCalendar', draft: { title: 'Dentist appointment', due: '2026-10-30' } })
+    const reply = respond('put lunch with Tolu on my calendar', [], null, NOW)
+    expect(reply.text).toMatch(/can't add to it/)
+    expect(reply.change?.effect).toMatchObject({ kind: 'create', draft: { title: 'Lunch with Tolu' } })
+  })
+
+  it('lists the PRs that need you, most urgent first, and mentions the rest', () => {
+    const prs = [pr('Fix login'), pr('Bump deps', { status: 'review' }), pr('Docs', { section: 'waiting', status: 'waiting' })]
+    const reply = respond('which PRs need me', [], null, NOW, { prs, calendar: { status: null, events: [] } })
+    expect(reply.text).toBe('2 PRs need you. Fix login (acme/web#7): checks failing; Bump deps (acme/web#7): review requested.')
+    expect(reply.spoken).toBe('2 PRs need you. First up: Fix login, checks failing.')
+    expect(respond('any PRs?', [], null, NOW).text).toBe('No pull requests need you right now.')
+  })
+
+  it("reads the rest of today's calendar, skipping what's already over", () => {
+    const ctx = connected([
+      event('Standup', at(28, 9), at(28, 9)),
+      event('Design review', at(28, 14), at(28, 15)),
+      event('Offsite', '2026-10-28', '2026-10-29', true),
+    ])
+    const reply = respond("what's on my calendar today", [], null, NOW, ctx)
+    expect(reply.text).toMatch(/^2 things left on your calendar today\. Offsite \(all day\); .*Design review\.$/)
+  })
+
+  it('says when the calendar is empty, unconnected, or out of reach', () => {
+    expect(respond('any meetings tomorrow', [], null, NOW, connected([])).text).toBe('Nothing on your calendar tomorrow.')
+    expect(respond("what's on my calendar", [], null, NOW).text).toMatch(/isn't connected/)
+    expect(respond("what's on my calendar next week", [], null, NOW, connected([])).text).toMatch(/next week/)
   })
 })

@@ -8,8 +8,10 @@ import {
   WITTY_STEPS,
   pick,
 } from './copy'
-import { dayOffset, isOverdue } from './dates'
+import { eventsOn, time, type AgendaEvent } from './agenda'
+import { dayOffset, dueLabel, fromDateKey, isOverdue } from './dates'
 import { findMatches, parseIntent, resolveChoice, titleCase, type TaskDraft } from './nlu'
+import { STATUS_LABEL, type PrItem } from './prs'
 import type { Subtask, Task, TaskPatch } from './types'
 
 export type Effect =
@@ -29,6 +31,17 @@ export interface Pending {
   verb: Verb
   act: (t: Task) => Change | null
 }
+
+/** What the assistant can see beyond the task list. */
+export interface Context {
+  /** Visible PRs from Mergewatch, most urgent first. Empty when Mergewatch isn't connected. */
+  prs: PrItem[]
+  calendar: { status: 'connected' | 'expired' | 'not_connected' | null; events: AgendaEvent[] }
+}
+
+const NO_CONTEXT: Context = { prs: [], calendar: { status: null, events: [] } }
+/** How far ahead the agenda reaches; see useAgenda. */
+const AGENDA_DAYS = 7
 
 export interface Reply {
   text: string
@@ -88,7 +101,37 @@ function answer(question: string, tasks: Task[], now: Date): string {
   return `${open.length} open, ${today.length} due today, ${overdue.length} overdue. Want details on any of those?`
 }
 
-export function respond(text: string, tasks: Task[], pending: Pending | null, now = new Date()): Reply {
+function answerPrs(prs: PrItem[]): Reply {
+  const needs = prs.filter((p) => p.section === 'needs')
+  if (needs.length === 0) {
+    return prs.length
+      ? { text: `Nothing needs you right now. ${prs.length} PR${prs.length === 1 ? ' is' : 's are'} waiting on others.` }
+      : { text: 'No pull requests need you right now.' }
+  }
+  const top = needs.slice(0, 3).map((p) => `${p.title} (${p.repo}#${p.number}): ${STATUS_LABEL[p.status].toLowerCase()}`)
+  const more = needs.length > 3 ? ` Plus ${needs.length - 3} more.` : ''
+  const lead = `${needs.length} PR${needs.length === 1 ? ' needs' : 's need'} you.`
+  return {
+    text: `${lead} ${top.join('; ')}.${more}`,
+    spoken: `${lead} First up: ${needs[0].title}, ${STATUS_LABEL[needs[0].status].toLowerCase()}.`,
+  }
+}
+
+function answerCalendar(dayKey: string, calendar: Context['calendar'], now: Date): Reply {
+  if (calendar.status === 'expired') return { text: 'Your Google Calendar needs reconnecting. You can do that in Settings.' }
+  if (calendar.status !== 'connected') return { text: "Your calendar isn't connected yet. You can connect Google Calendar in Settings." }
+  const offset = dayOffset(dayKey, now)
+  if (offset < 0 || offset >= AGENDA_DAYS) return { text: 'I can only see your calendar for the next week.' }
+
+  const when = offset === 0 ? 'today' : offset === 1 ? 'tomorrow' : `on ${dueLabel(dayKey, false, now)}`
+  const events = eventsOn(calendar.events, fromDateKey(dayKey)).filter((e) => offset > 0 || e.allDay || new Date(e.end) > now)
+  if (events.length === 0) return { text: offset === 0 ? 'Nothing else on your calendar today.' : `Nothing on your calendar ${when}.` }
+  const line = (e: AgendaEvent) => (e.allDay ? `${e.title} (all day)` : `${time(e.start)} ${e.title}`)
+  const lead = `${events.length} thing${events.length === 1 ? '' : 's'} ${offset === 0 ? 'left ' : ''}on your calendar ${when}.`
+  return { text: `${lead} ${events.map(line).join('; ')}.`, spoken: `${lead} First: ${line(events[0])}.` }
+}
+
+export function respond(text: string, tasks: Task[], pending: Pending | null, now = new Date(), context = NO_CONTEXT): Reply {
   if (pending) {
     const chosen = resolveChoice(text, pending.matches)
     if (!chosen) return { text: "Still not sure which one. Let's leave it for now." }
@@ -134,6 +177,12 @@ export function respond(text: string, tasks: Task[], pending: Pending | null, no
     }
     case 'ask':
       return { text: answer(intent.question, tasks, now) }
+    case 'askPrs':
+      return answerPrs(context.prs)
+    case 'askCalendar':
+      return answerCalendar(intent.day, context.calendar, now)
+    case 'addToCalendar':
+      return { text: "I can read your calendar but can't add to it yet, so I made it a task.", change: addChange(intent.draft) }
     case 'add':
       return { text: pick(WITTY_ADD), change: addChange(intent.draft) }
   }

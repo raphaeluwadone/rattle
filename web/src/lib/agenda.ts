@@ -29,14 +29,19 @@ function overlapsDay(e: AgendaEvent, day: Date): boolean {
   return start < dayEnd && (end > dayStart || (start === end && start >= dayStart))
 }
 
+/** Events on one local day, all-day ones first, then by start time. */
+export function eventsOn(events: AgendaEvent[], day: Date): AgendaEvent[] {
+  return events
+    .filter((e) => overlapsDay(e, day))
+    .sort((a, b) => Number(b.allDay) - Number(a.allDay) || new Date(a.start).getTime() - new Date(b.start).getTime())
+}
+
 /** Splits events into local days starting today; days with nothing on are left out, except today. */
 export function groupAgenda(events: AgendaEvent[], now: Date, days = 7): AgendaDay[] {
   const result: AgendaDay[] = []
   for (let i = 0; i < days; i++) {
     const day = addDays(startOfDay(now), i)
-    const list = events
-      .filter((e) => overlapsDay(e, day))
-      .sort((a, b) => Number(b.allDay) - Number(a.allDay) || new Date(a.start).getTime() - new Date(b.start).getTime())
+    const list = eventsOn(events, day)
     if (i > 0 && list.length === 0) continue
     const label =
       i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : day.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })
@@ -45,7 +50,7 @@ export function groupAgenda(events: AgendaEvent[], now: Date, days = 7): AgendaD
   return result
 }
 
-const time = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+export const time = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
 
 export function timeRange(e: AgendaEvent): string {
   return e.allDay ? 'All day' : `${time(e.start)} – ${time(e.end)}`

@@ -26,6 +26,11 @@ export type Intent =
   | { type: 'reopen'; query: string }
   | { type: 'complete'; query: string }
   | { type: 'ask'; question: string }
+  | { type: 'askPrs' }
+  /** `day` is a local date key; today unless the question names another day. */
+  | { type: 'askCalendar'; day: string }
+  /** Rattle can't write to the calendar, so this becomes a task instead. */
+  | { type: 'addToCalendar'; draft: TaskDraft }
   | { type: 'addSteps'; query: string; steps: string[] }
 
 export const titleCase = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
@@ -146,9 +151,24 @@ const ADD_TO = /^(?:please\s+)?add\s+(.+?)\s+to\s+(?:the\s+|my\s+)?(.+?)(?:\s+(?
 const NOT_A_STEP = /^(?:an?\s+|the\s+)?(?:task|todo|to-do|reminder|note)$/i
 const GENERIC_LIST = /^(?:to[- ]?dos?|tasks?)?\s*(?:list)?$/i
 
+const QUESTION = /^(?:(?:hey|ok|so|and)\s+)?(?:what|what's|whats|which|any|anything|do i have|have i got|show|list|how many|is there|are there|tell me)\b/
+const PR_WORDS = /\b(?:prs?|pull requests?|reviews?|code reviews?|mergewatch)\b/
+const CALENDAR_WORDS = /\b(?:calendar|schedule|agenda|meetings?|events?)\b/
+// "add the dentist to my calendar", "put lunch with Tolu on my calendar tomorrow"
+const TO_CALENDAR = /^(?:please\s+)?(?:add|put|schedule|book)\s+(.+?)\s+(?:to|on|in|into)\s+(?:my\s+|the\s+)?calendar\b(.*)$/i
+
 export function parseIntent(text: string, now: Date): Intent {
   const lower = text.toLowerCase()
   let m: RegExpMatchArray | null
+
+  // Questions and calendar requests come first: "cancel", "add" and "done" inside them aren't commands.
+  if (QUESTION.test(lower) && PR_WORDS.test(lower)) return { type: 'askPrs' }
+  if (QUESTION.test(lower) && CALENDAR_WORDS.test(lower)) {
+    return { type: 'askCalendar', day: parseDue(lower, now)?.value ?? toDateKey(now) }
+  }
+  if ((m = text.trim().match(TO_CALENDAR))) {
+    return { type: 'addToCalendar', draft: parseTaskDraft(`${m[1]}${m[2]}`, now) }
+  }
 
   if (/\b(delete|remove|get rid of|cancel)\b/.test(lower)) {
     return { type: 'delete', query: lower.replace(/^.*?(delete|remove|get rid of|cancel)\s+(the\s+)?(task\s+)?(to\s+)?/, '') }

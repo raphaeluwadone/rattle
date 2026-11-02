@@ -1,11 +1,13 @@
 import { useCallback, useRef, useState } from 'react'
-import { respond, type Change, type Pending } from '../lib/assistant'
+import { respond, type Change, type Context, type Pending } from '../lib/assistant'
 import type { Message, Task } from '../lib/types'
 import { useLatest } from './useLatest'
 import type { Undo } from './useTasks'
 
 interface Options {
   tasks: Task[]
+  /** PRs and calendar the assistant can answer questions about. */
+  context: Context
   apply: (change: Change) => Undo
   speak: (text: string) => void
   notify: (text: string, undo: Undo) => void
@@ -33,8 +35,8 @@ export function useAssistant(options: Options) {
     (text: string) => {
       if (!text.trim()) return
       push('user', text)
-      const { tasks, apply, notify } = latest.current
-      const reply = respond(text, tasks, pending.current)
+      const { tasks, context, apply, notify } = latest.current
+      const reply = respond(text, tasks, pending.current, new Date(), context)
       pending.current = reply.pending ?? null
       if (reply.change) notify(reply.change.toast, apply(reply.change))
       say(reply.text, reply.spoken)

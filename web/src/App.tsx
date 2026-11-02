@@ -72,7 +72,13 @@ export default function App({ repo, email, onSignOut }: Props) {
     window.history.replaceState(null, '', window.location.pathname)
     showToast(CALENDAR_RESULT[result] ?? CALENDAR_RESULT.failed)
   }, [showToast])
-  const assistant = useAssistant({ tasks: store.tasks, apply: store.apply, speak, notify: toast.show })
+  const assistant = useAssistant({
+    tasks: store.tasks,
+    context: { prs: pullRequests.prs, calendar: { status: agenda.status, events: agenda.events } },
+    apply: store.apply,
+    speak,
+    notify: toast.show,
+  })
   const speech = useSpeechRecognition({
     onFinal: (text) => {
       const clean = cleanTranscript(text)
