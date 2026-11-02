@@ -2,6 +2,7 @@ import { Kanban, Play, Trash } from '@phosphor-icons/react'
 import { useEffect, useRef } from 'react'
 import styles from './SettingsModal.module.css'
 import { cx } from '../lib/cx'
+import { MergewatchSettings } from './MergewatchSettings'
 import { Select, Switch } from './ui'
 import ui from './ui.module.css'
 
@@ -17,6 +18,7 @@ interface Props {
   nudges: boolean
   onNudgesChange: (v: boolean) => void
   onClearAll: () => void
+  onIntegrationsChange: () => void
   email: string
   onSignOut: () => void
 }
@@ -82,11 +84,14 @@ export function SettingsModal(props: Props) {
 
           <div className={styles.integrations}>
             <div className={cx(ui.sectionLabel, styles.integrationsLabel)}>Integrations</div>
-            <button type="button" className={cx(ui.ghostButton, styles.wide)} disabled>
-              <Kanban />
-              Connect Jira board
-            </button>
-            <p className={styles.hint}>Coming soon. Jira sign-in arrives with accounts.</p>
+            {props.open && <MergewatchSettings onChange={props.onIntegrationsChange} />}
+            <div className={styles.integration}>
+              <button type="button" className={cx(ui.ghostButton, styles.wide)} disabled>
+                <Kanban />
+                Connect Jira board
+              </button>
+              <p className={styles.hint}>Coming soon.</p>
+            </div>
           </div>
 
           <button type="button" className={cx(ui.ghostButton, styles.wide)} onClick={props.onClearAll}>

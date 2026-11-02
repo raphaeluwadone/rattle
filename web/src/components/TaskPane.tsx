@@ -2,6 +2,8 @@ import { useNow } from '../hooks/useNow'
 import { cx } from '../lib/cx'
 import { buildGroups } from '../lib/grouping'
 import type { TaskDraft } from '../lib/nlu'
+import type { PrItem } from '../lib/prs'
+import { PrGroup } from './PrGroup'
 import type { GroupBy, Task, TaskPatch } from '../lib/types'
 import { QuickAdd } from './QuickAdd'
 import { TaskCard } from './TaskCard'
@@ -18,6 +20,7 @@ const GROUP_OPTIONS: [GroupBy, string][] = [
 
 interface Props {
   tasks: Task[]
+  prs: PrItem[]
   loaded: boolean
   groupBy: GroupBy
   onGroupByChange: (g: GroupBy) => void
@@ -31,7 +34,7 @@ interface Props {
 }
 
 export function TaskPane(props: Props) {
-  const { tasks, loaded, groupBy, showCompleted } = props
+  const { tasks, prs, loaded, groupBy, showCompleted } = props
   const now = useNow()
   const openCount = tasks.filter((t) => !t.done).length
   const groups = buildGroups(
@@ -69,7 +72,9 @@ export function TaskPane(props: Props) {
 
       <QuickAdd onAdd={props.onAdd} />
 
-      {loaded && groups.length === 0 && (
+      <PrGroup prs={prs} />
+
+      {loaded && groups.length === 0 && prs.length === 0 && (
         <div className={styles.empty}>
           <Squiggle animated />
           <div className={styles.emptyTitle}>Nothing on your plate</div>

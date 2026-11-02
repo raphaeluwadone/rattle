@@ -7,6 +7,7 @@ import { Toast } from './components/Toast'
 import type { TaskRepository } from './data/taskRepository'
 import { useAssistant } from './hooks/useAssistant'
 import { useLatest } from './hooks/useLatest'
+import { usePullRequests } from './hooks/usePullRequests'
 import { usePersistentState } from './hooks/usePersistentState'
 import { useSpeechRecognition } from './hooks/useSpeechRecognition'
 import { useSpeechSynthesis } from './hooks/useSpeechSynthesis'
@@ -49,6 +50,7 @@ export default function App({ repo, email, onSignOut }: Props) {
   const { voices, speak } = useSpeechSynthesis(voiceReplies, voiceURI)
   const toast = useToast()
   const store = useTasks(repo, toast.show)
+  const pullRequests = usePullRequests()
   const assistant = useAssistant({ tasks: store.tasks, apply: store.apply, speak, notify: toast.show })
   const speech = useSpeechRecognition({
     onFinal: (text) => {
@@ -137,6 +139,7 @@ export default function App({ repo, email, onSignOut }: Props) {
       <main className={styles.main}>
         <TaskPane
           tasks={store.tasks}
+          prs={pullRequests.prs}
           loaded={store.loaded}
           groupBy={groupBy}
           onGroupByChange={setGroupBy}
@@ -172,6 +175,7 @@ export default function App({ repo, email, onSignOut }: Props) {
         nudges={nudges}
         onNudgesChange={setNudges}
         onClearAll={clearAll}
+        onIntegrationsChange={pullRequests.refresh}
         email={email}
         onSignOut={onSignOut}
       />
