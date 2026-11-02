@@ -70,6 +70,8 @@ export function toAgenda(items: z.infer<typeof eventsResponse>['items']): Agenda
       const start = e.start.dateTime ?? e.start.date
       const end = e.end.dateTime ?? e.end.date
       if (!start || !end) return []
+      // People often paste a call link into the location instead of adding Google Meet.
+      const locationIsLink = !!e.location && /^https:\/\/\S+$/.test(e.location.trim())
       return [
         {
           id: e.id,
@@ -77,9 +79,9 @@ export function toAgenda(items: z.infer<typeof eventsResponse>['items']): Agenda
           start,
           end,
           allDay: !e.start.dateTime,
-          location: e.location ?? null,
+          location: locationIsLink ? null : (e.location ?? null),
           url: httpsOrNull(e.htmlLink),
-          meetUrl: httpsOrNull(e.hangoutLink),
+          meetUrl: httpsOrNull(e.hangoutLink) ?? (locationIsLink ? e.location!.trim() : null),
         },
       ]
     })
@@ -272,7 +274,12 @@ export function googleCalendarRoutes(deps: Deps) {
         }).toString()
         const res = await google(url.toString(), { headers: { authorization: `Bearer ${token}` } })
         if (res.status === 401) accessTokens.delete(userId)
-        if (!res.ok) throw new HTTPException(502, { message: "Couldn't load your calendar" })
+        if (!res.ok) {
+          // Google explains itself in the body, e.g. the Calendar API not being enabled for the project.
+          const detail = await res.json().then((b) => (b as { error?: { message?: string } }).error?.message, () => undefined)
+          console.error(`Google Calendar events returned ${res.status}: ${detail ?? 'no details'}`)
+          throw new HTTPException(502, { message: "Couldn't load your calendar" })
+        }
         const events = toAgenda(eventsResponse.parse(await res.json()).items)
         agendaCache.set(key, { at: Date.now(), events })
         return c.json({ events })

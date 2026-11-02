@@ -142,4 +142,13 @@ describe('toAgenda', () => {
     ])
     expect(rows).toEqual([{ id: 'c', title: '(No title)', start: 'x', end: 'y', allDay: false, location: null, url: null, meetUrl: null }])
   })
+
+  it('treats a location that is just a call link as the join link', () => {
+    const [linked, place] = toAgenda([
+      { id: 'a', start: { dateTime: 'x' }, end: { dateTime: 'y' }, location: ' https://meet.google.com/abc-defg-hij ' },
+      { id: 'b', start: { dateTime: 'x' }, end: { dateTime: 'y' }, location: 'Room 4, https://maps.example' },
+    ])
+    expect([linked.location, linked.meetUrl]).toEqual([null, 'https://meet.google.com/abc-defg-hij'])
+    expect([place.location, place.meetUrl]).toEqual(['Room 4, https://maps.example', null])
+  })
 })
