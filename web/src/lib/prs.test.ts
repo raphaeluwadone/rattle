@@ -14,6 +14,7 @@ const pr = (id: string, extra: Partial<PrItem> = {}): PrItem => ({
   unreadCount: 0,
   latestEventId: 0,
   lastActivityAt: '2026-11-01T09:00:00.000Z',
+  snoozed: false,
   ...extra,
 })
 

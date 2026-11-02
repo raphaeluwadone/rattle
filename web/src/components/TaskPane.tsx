@@ -21,6 +21,7 @@ const GROUP_OPTIONS: [GroupBy, string][] = [
 interface Props {
   tasks: Task[]
   prs: PrItem[]
+  onTickPr: (pr: PrItem) => void
   loaded: boolean
   groupBy: GroupBy
   onGroupByChange: (g: GroupBy) => void
@@ -72,7 +73,7 @@ export function TaskPane(props: Props) {
 
       <QuickAdd onAdd={props.onAdd} />
 
-      <PrGroup prs={prs} />
+      <PrGroup prs={prs} onTick={props.onTickPr} />
 
       {loaded && groups.length === 0 && prs.length === 0 && (
         <div className={styles.empty}>

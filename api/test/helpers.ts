@@ -27,10 +27,18 @@ export function setupApp() {
   const google = fakeProvider()
   const atlassian = fakeProvider()
   const configuredWith: Partial<Record<string, ClientCredentials>> = {}
+  /** Requests the API made to other apps, and the status those apps answer with. */
+  const outbound = { calls: [] as { url: string; init: RequestInit }[], status: 200, fail: false }
+  const fakeFetch = (async (url: URL | string, init: RequestInit = {}) => {
+    outbound.calls.push({ url: String(url), init })
+    if (outbound.fail) throw new TypeError('fetch failed')
+    return new Response(null, { status: outbound.status })
+  }) as typeof fetch
   const deps = {
     sql,
     mailer: { sendMagicLink: async (email: string, url: string) => void sent.push({ email, url }) },
     secrets: createSecretBox(Buffer.alloc(32, 1).toString('base64')),
+    fetch: fakeFetch,
     webOrigin: WEB_ORIGIN,
     secureCookies: false,
     // Google starts configured; Atlassian only after the setup endpoint is called.
@@ -49,6 +57,9 @@ export function setupApp() {
   beforeEach(async () => {
     await sql`TRUNCATE users, magic_link_tokens CASCADE`
     sent.length = 0
+    outbound.calls.length = 0
+    outbound.status = 200
+    outbound.fail = false
     google.state.profile = { id: 'idp-1', email: 'grace@example.com', emailVerified: true }
     google.state.failExchange = false
   })
@@ -91,5 +102,5 @@ export function setupApp() {
     }
   }
 
-  return { sql, app, deps, sent, client, google: google.state, configuredWith }
+  return { sql, app, deps, sent, client, outbound, google: google.state, configuredWith }
 }

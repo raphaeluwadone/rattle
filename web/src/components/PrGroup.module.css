@@ -16,27 +16,48 @@
   padding: 16px 20px;
   border-radius: 14px;
   background: var(--card);
+  --edge: var(--jira);
   border: 1px solid var(--border-card);
-  border-left: 3px solid var(--jira);
+  border-left: 3px solid var(--edge);
   color: var(--text);
-  text-decoration: none;
   transition: transform 0.15s, border-color 0.15s;
 }
 
 .card:hover {
   transform: translateY(-2px);
   border-color: var(--border-hover);
+  border-left-color: var(--edge);
 }
 
 .failed,
 .conflict,
 .changes {
-  border-left-color: var(--accent);
+  --edge: var(--accent);
 }
 
 .waiting {
   opacity: 0.6;
-  border-left-color: var(--border);
+  --edge: var(--border);
+}
+
+.check {
+  flex-shrink: 0;
+  margin-top: 2px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1.5px solid var(--check-idle);
+  background: transparent;
+  padding: 0;
+  transition: transform 0.15s, border-color 0.15s;
+}
+
+.check:hover {
+  border-color: var(--accent-text);
+}
+
+.check:active {
+  transform: scale(0.82);
 }
 
 .icon {
@@ -54,6 +75,8 @@
 .body {
   flex: 1;
   min-width: 0;
+  color: inherit;
+  text-decoration: none;
 }
 
 .title {

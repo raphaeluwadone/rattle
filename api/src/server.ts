@@ -19,6 +19,7 @@ const app = createApp({
   sql,
   mailer: consoleMailer,
   secrets: createSecretBox(config.encryptionKey),
+  fetch,
   webOrigin: config.webOrigin,
   secureCookies: config.isProduction,
   oauth: createOAuthRegistry({ google: config.google ?? undefined, atlassian: config.atlassian ?? undefined }),

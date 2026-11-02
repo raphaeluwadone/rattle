@@ -14,6 +14,8 @@ export interface PrItem {
   unreadCount: number
   latestEventId: number
   lastActivityAt: string
+  /** Ticked off here; hidden until Mergewatch reports something new. */
+  snoozed: boolean
 }
 
 export const STATUS_LABEL: Record<PrStatus, string> = {

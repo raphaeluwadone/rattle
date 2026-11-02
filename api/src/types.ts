@@ -8,6 +8,8 @@ export interface Deps {
   sql: Sql
   mailer: Mailer
   secrets: SecretBox
+  /** Outbound HTTP to other apps; swapped in tests. */
+  fetch: typeof fetch
   webOrigin: string
   secureCookies: boolean
   oauth: OAuthRegistry
