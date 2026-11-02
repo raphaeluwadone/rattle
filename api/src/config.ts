@@ -14,6 +14,8 @@ export const config = {
   port: Number(process.env.PORT ?? 8788),
   databaseUrl: required('DATABASE_URL'),
   webOrigin: required('WEB_ORIGIN'),
+  /** 32 bytes, base64. Encrypts integration tokens at rest. */
+  encryptionKey: required('ENCRYPTION_KEY'),
   isProduction: process.env.NODE_ENV === 'production',
   google: credentials('GOOGLE'),
   atlassian: credentials('ATLASSIAN'),

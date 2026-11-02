@@ -5,6 +5,7 @@ import { config } from './config.ts'
 import { createSql } from './db/client.ts'
 import { migrate } from './db/migrate.ts'
 import { consoleMailer } from './lib/mailer.ts'
+import { createSecretBox } from './lib/secretBox.ts'
 
 if (config.isProduction) {
   // TODO(deploy): wire a real email provider; the console mailer would print login links to logs.
@@ -17,6 +18,7 @@ await migrate(sql)
 const app = createApp({
   sql,
   mailer: consoleMailer,
+  secrets: createSecretBox(config.encryptionKey),
   webOrigin: config.webOrigin,
   secureCookies: config.isProduction,
   oauth: createOAuthRegistry({ google: config.google ?? undefined, atlassian: config.atlassian ?? undefined }),

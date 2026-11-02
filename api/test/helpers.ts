@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach } from 'vitest'
 import { createApp } from '../src/app.ts'
 import { createOAuthRegistry, type ClientCredentials, type OAuthProfile, type OAuthProvider } from '../src/auth/oauth.ts'
 import { createSql } from '../src/db/client.ts'
+import { createSecretBox } from '../src/lib/secretBox.ts'
 import { migrate } from '../src/db/migrate.ts'
 
 export const WEB_ORIGIN = 'http://localhost:5173'
@@ -29,6 +30,7 @@ export function setupApp() {
   const deps = {
     sql,
     mailer: { sendMagicLink: async (email: string, url: string) => void sent.push({ email, url }) },
+    secrets: createSecretBox(Buffer.alloc(32, 1).toString('base64')),
     webOrigin: WEB_ORIGIN,
     secureCookies: false,
     // Google starts configured; Atlassian only after the setup endpoint is called.
