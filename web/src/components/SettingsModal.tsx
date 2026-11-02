@@ -2,6 +2,7 @@ import { Kanban, Play, Trash } from '@phosphor-icons/react'
 import { useEffect, useRef } from 'react'
 import styles from './SettingsModal.module.css'
 import { cx } from '../lib/cx'
+import { GoogleCalendarSettings } from './GoogleCalendarSettings'
 import { MergewatchSettings } from './MergewatchSettings'
 import { Select, Switch } from './ui'
 import ui from './ui.module.css'
@@ -85,6 +86,7 @@ export function SettingsModal(props: Props) {
           <div className={styles.integrations}>
             <div className={cx(ui.sectionLabel, styles.integrationsLabel)}>Integrations</div>
             {props.open && <MergewatchSettings onChange={props.onIntegrationsChange} />}
+            {props.open && <GoogleCalendarSettings onChange={props.onIntegrationsChange} />}
             <div className={styles.integration}>
               <button type="button" className={cx(ui.ghostButton, styles.wide)} disabled>
                 <Kanban />

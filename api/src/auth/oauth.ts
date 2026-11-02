@@ -130,15 +130,19 @@ export function createOAuthRegistry(
   factories: Record<ProviderName, ProviderFactory> = FACTORIES,
 ) {
   const providers: Partial<Record<ProviderName, OAuthProvider>> = {}
-  const configure = (name: ProviderName, creds: ClientCredentials) => {
-    providers[name] = factories[name](creds)
+  const creds: Partial<Record<ProviderName, ClientCredentials>> = {}
+  const configure = (name: ProviderName, c: ClientCredentials) => {
+    providers[name] = factories[name](c)
+    creds[name] = c
   }
   for (const name of PROVIDER_NAMES) {
-    const creds = initial[name]
-    if (creds) configure(name, creds)
+    const c = initial[name]
+    if (c) configure(name, c)
   }
   return {
     get: (name: ProviderName) => providers[name],
+    /** Raw client credentials, for integrations that call the provider's APIs beyond sign-in. */
+    credentials: (name: ProviderName) => creds[name],
     configured: () => PROVIDER_NAMES.filter((n) => providers[n]),
     configure,
   }

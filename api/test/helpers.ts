@@ -28,11 +28,17 @@ export function setupApp() {
   const atlassian = fakeProvider()
   const configuredWith: Partial<Record<string, ClientCredentials>> = {}
   /** Requests the API made to other apps, and the status those apps answer with. */
-  const outbound = { calls: [] as { url: string; init: RequestInit }[], status: 200, fail: false }
+  const outbound = {
+    calls: [] as { url: string; init: RequestInit }[],
+    status: 200,
+    fail: false,
+    /** Answers instead of `status` when set. */
+    respond: null as ((url: string, init: RequestInit) => Response) | null,
+  }
   const fakeFetch = (async (url: URL | string, init: RequestInit = {}) => {
     outbound.calls.push({ url: String(url), init })
     if (outbound.fail) throw new TypeError('fetch failed')
-    return new Response(null, { status: outbound.status })
+    return outbound.respond?.(String(url), init) ?? new Response(null, { status: outbound.status })
   }) as typeof fetch
   const deps = {
     sql,
@@ -60,6 +66,7 @@ export function setupApp() {
     outbound.calls.length = 0
     outbound.status = 200
     outbound.fail = false
+    outbound.respond = null
     google.state.profile = { id: 'idp-1', email: 'grace@example.com', emailVerified: true }
     google.state.failExchange = false
   })

@@ -3,6 +3,9 @@ import { cx } from '../lib/cx'
 import { buildGroups } from '../lib/grouping'
 import type { TaskDraft } from '../lib/nlu'
 import type { PrItem } from '../lib/prs'
+import type { CalendarStatus } from '../data/calendar'
+import type { AgendaEvent } from '../lib/agenda'
+import { Agenda } from './Agenda'
 import { PrGroup } from './PrGroup'
 import type { GroupBy, Task, TaskPatch } from '../lib/types'
 import { QuickAdd } from './QuickAdd'
@@ -21,6 +24,8 @@ const GROUP_OPTIONS: [GroupBy, string][] = [
 interface Props {
   tasks: Task[]
   prs: PrItem[]
+  calendarStatus: CalendarStatus | null
+  events: AgendaEvent[]
   onTickPr: (pr: PrItem) => void
   loaded: boolean
   groupBy: GroupBy
@@ -72,6 +77,8 @@ export function TaskPane(props: Props) {
       </div>
 
       <QuickAdd onAdd={props.onAdd} />
+
+      <Agenda status={props.calendarStatus} events={props.events} now={now} />
 
       <PrGroup prs={prs} onTick={props.onTickPr} />
 

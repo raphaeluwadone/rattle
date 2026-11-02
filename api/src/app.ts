@@ -5,6 +5,7 @@ import { HTTPException } from 'hono/http-exception'
 import { secureHeaders } from 'hono/secure-headers'
 import { oauthRoutes } from './auth/oauthRoutes.ts'
 import { authRoutes } from './auth/routes.ts'
+import { googleCalendarRoutes } from './integrations/googleCalendar.ts'
 import { mergewatchInboundRoutes, mergewatchRoutes } from './integrations/mergewatch.ts'
 import { taskRoutes } from './tasks/routes.ts'
 import type { AppEnv, Deps } from './types.ts'
@@ -23,6 +24,7 @@ export function createApp(deps: Deps) {
   app.route('/api/tasks', taskRoutes(deps))
   app.route('/api/integrations/mergewatch', mergewatchRoutes(deps))
   app.route('/api/inbound/mergewatch', mergewatchInboundRoutes(deps))
+  app.route('/api/integrations/google-calendar', googleCalendarRoutes(deps))
 
   app.notFound((c) => c.json({ error: 'Not found' }, 404))
   app.onError((err, c) => {

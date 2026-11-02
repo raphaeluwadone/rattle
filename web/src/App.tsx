@@ -7,6 +7,7 @@ import { Toast } from './components/Toast'
 import type { TaskRepository } from './data/taskRepository'
 import { useAssistant } from './hooks/useAssistant'
 import { useLatest } from './hooks/useLatest'
+import { useAgenda } from './hooks/useAgenda'
 import { usePullRequests } from './hooks/usePullRequests'
 import { usePersistentState } from './hooks/usePersistentState'
 import { useSpeechRecognition } from './hooks/useSpeechRecognition'
@@ -30,6 +31,15 @@ import type { TaskDraft } from './lib/nlu'
 import type { GroupBy, Task, TaskPatch } from './lib/types'
 import styles from './App.module.css'
 
+const CALENDAR_RESULT: Record<string, string> = {
+  connected: 'Google Calendar connected. Today’s schedule is at the top of your list.',
+  cancelled: 'Calendar not connected. You cancelled on Google’s screen.',
+  missing_scope: 'Calendar not connected. Rattle needs permission to read your calendar.',
+  expired: 'That took too long. Try connecting the calendar again.',
+  not_configured: 'Google isn’t set up on this server yet.',
+  failed: 'Couldn’t connect Google Calendar. Try again.',
+}
+
 const INTERACTIVE = 'input, textarea, select, button, a[href], [contenteditable], [role="checkbox"], [role="button"], dialog'
 
 interface Props {
@@ -51,6 +61,17 @@ export default function App({ repo, email, onSignOut }: Props) {
   const toast = useToast()
   const store = useTasks(repo, toast.show)
   const pullRequests = usePullRequests(toast.show)
+  const agenda = useAgenda()
+
+  // Google sends the browser back here after the calendar consent screen.
+  const showToast = toast.show
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const result = params.get('calendar')
+    if (!result) return
+    window.history.replaceState(null, '', window.location.pathname)
+    showToast(CALENDAR_RESULT[result] ?? CALENDAR_RESULT.failed)
+  }, [showToast])
   const assistant = useAssistant({ tasks: store.tasks, apply: store.apply, speak, notify: toast.show })
   const speech = useSpeechRecognition({
     onFinal: (text) => {
@@ -140,6 +161,8 @@ export default function App({ repo, email, onSignOut }: Props) {
         <TaskPane
           tasks={store.tasks}
           prs={pullRequests.prs}
+          calendarStatus={agenda.status}
+          events={agenda.events}
           onTickPr={pullRequests.snooze}
           loaded={store.loaded}
           groupBy={groupBy}
@@ -176,7 +199,10 @@ export default function App({ repo, email, onSignOut }: Props) {
         nudges={nudges}
         onNudgesChange={setNudges}
         onClearAll={clearAll}
-        onIntegrationsChange={pullRequests.refresh}
+        onIntegrationsChange={() => {
+          pullRequests.refresh()
+          void agenda.refresh()
+        }}
         email={email}
         onSignOut={onSignOut}
       />
