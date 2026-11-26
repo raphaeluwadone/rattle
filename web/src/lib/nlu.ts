@@ -120,7 +120,7 @@ const LEAD_IN =
 export function parseTaskDraft(raw: string, now: Date, { keepLeadIn = false } = {}): TaskDraft {
   let text = stripPunct(raw)
   const due = parseDue(text, now)
-  if (due) text = text.replace(new RegExp(`\\b${escapeRe(due.matched)}\\b`, 'i'), '')
+  if (due) text = text.replace(new RegExp(`\\b(?:(?:due|for|on|by|before|until)\\s+)?${escapeRe(due.matched)}\\b`, 'i'), '')
   const priority = parsePriority(text)
   if (priority) text = text.replace(new RegExp(escapeRe(priority.matched), 'i'), '')
   const project = parseProject(text)

@@ -38,6 +38,17 @@ describe('parseTaskDraft', () => {
     expect(parseTaskDraft('Pay rent in 3 days', NOW).due).toBe('2026-10-31')
   })
 
+  it('drops the preposition in front of the date', () => {
+    expect(parseTaskDraft('remind me to buy a jersey for Sunday, high priority', NOW)).toMatchObject({
+      title: 'Buy a jersey',
+      due: '2026-11-01',
+      priority: 'high',
+    })
+    expect(parseTaskDraft('submit the report by friday', NOW).title).toBe('Submit the report')
+    expect(parseTaskDraft('dentist on next tuesday', NOW)).toMatchObject({ title: 'Dentist', due: '2026-11-10' })
+    expect(parseTaskDraft('pack for the trip tomorrow', NOW).title).toBe('Pack for the trip')
+  })
+
   it('reads named projects', () => {
     expect(parseTaskDraft('order tiles for the kitchen project', NOW)).toMatchObject({ title: 'Order tiles', project: 'Kitchen' })
   })
