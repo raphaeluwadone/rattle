@@ -4,7 +4,7 @@
     "web": {
       "root": "web/",
       "framework": "vite",
-      "installCommand": "cd .. && npm ci",
+      "installCommand": "cd .. && npm ci --include=dev",
       "buildCommand": "npm run build",
       "outputDirectory": "dist",
       "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
@@ -13,7 +13,7 @@
       "root": "api/",
       "framework": "hono",
       "entrypoint": "src/vercel.ts",
-      "installCommand": "cd .. && npm ci",
+      "installCommand": "cd .. && npm ci --include=dev",
       "buildCommand": "npm run migrate:deploy"
     }
   },
