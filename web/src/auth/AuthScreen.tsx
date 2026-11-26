@@ -42,13 +42,23 @@ export function AuthScreen({ session, initialError = null }: { session: Session;
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(initialError)
-  const [providers, setProviders] = useState<{ configured: Provider[]; setup: boolean }>({ configured: [], setup: false })
+  const [providers, setProviders] = useState<{ configured: Provider[]; setup: boolean; magicLink: boolean }>({
+    configured: [],
+    setup: false,
+    magicLink: true,
+  })
   const [settingUp, setSettingUp] = useState<Provider | null>(null)
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
-    api<{ providers: string[]; setup: boolean }>('/auth/providers')
-      .then((r) => setProviders({ configured: r.providers.filter((p): p is Provider => p in PROVIDERS), setup: r.setup }))
+    api<{ providers: string[]; setup: boolean; magicLink?: boolean }>('/auth/providers')
+      .then((r) =>
+        setProviders({
+          configured: r.providers.filter((p): p is Provider => p in PROVIDERS),
+          setup: r.setup,
+          magicLink: r.magicLink ?? true,
+        }),
+      )
       .catch(() => {})
   }, [])
 
@@ -124,26 +134,28 @@ export function AuthScreen({ session, initialError = null }: { session: Session;
         </>
       )}
 
-      <div className={styles.tabs} role="tablist" aria-label="Sign-in method">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={mode !== 'link'}
-          className={cx(styles.tab, mode !== 'link' && styles.tabActive)}
-          onClick={() => switchMode('signin')}
-        >
-          Password
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={mode === 'link'}
-          className={cx(styles.tab, mode === 'link' && styles.tabActive)}
-          onClick={() => switchMode('link')}
-        >
-          Email me a link
-        </button>
-      </div>
+      {providers.magicLink && (
+        <div className={styles.tabs} role="tablist" aria-label="Sign-in method">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode !== 'link'}
+            className={cx(styles.tab, mode !== 'link' && styles.tabActive)}
+            onClick={() => switchMode('signin')}
+          >
+            Password
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === 'link'}
+            className={cx(styles.tab, mode === 'link' && styles.tabActive)}
+            onClick={() => switchMode('link')}
+          >
+            Email me a link
+          </button>
+        </div>
+      )}
 
       <form className={styles.form} onSubmit={submit}>
         <label className={styles.field}>

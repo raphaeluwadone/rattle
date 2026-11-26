@@ -16,7 +16,7 @@ async function signInWithGoogle(b: Browser, { code = 'good-code', tamperState = 
 
 describe('oauth sign-in', () => {
   it('lists configured providers and whether setup is allowed', async () => {
-    expect((await client().get('/api/auth/providers')).body).toEqual({ providers: ['google'], setup: true })
+    expect((await client().get('/api/auth/providers')).body).toEqual({ providers: ['google'], setup: true, magicLink: true })
     expect((await client().get('/api/auth/oauth/atlassian/start')).status).toBe(404)
   })
 

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import { createApp } from '../src/app.ts'
 import { setupApp } from './helpers.ts'
 
-const { sql, sent, client, app } = setupApp()
+const { sql, sent, client, app, deps } = setupApp()
 const tokenFrom = (url: string) => new URL(url).searchParams.get('token')!
 
 describe('password auth', () => {
@@ -56,6 +57,19 @@ describe('password auth', () => {
 })
 
 describe('magic link', () => {
+  it('is off without a mailer', async () => {
+    const noMail = createApp({ ...deps, mailer: null })
+    const providers = await noMail.request('/api/auth/providers')
+    expect(await providers.json()).toMatchObject({ magicLink: false })
+    const res = await noMail.request('/api/auth/magic-link', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: 'http://localhost:5173' },
+      body: JSON.stringify({ email: 'grace@example.com' }),
+    })
+    expect(res.status).toBe(404)
+    expect((await client().get('/api/auth/providers')).body).toMatchObject({ magicLink: true })
+  })
+
   it('creates a verified account on first use and signs in', async () => {
     const b = client()
     expect((await b.post('/api/auth/magic-link', { email: 'grace@example.com' })).status).toBe(204)

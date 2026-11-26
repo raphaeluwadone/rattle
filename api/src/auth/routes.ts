@@ -76,6 +76,7 @@ export function authRoutes(deps: Deps) {
     })
 
     .post('/magic-link', async (c) => {
+      if (!mailer) throw new HTTPException(404, { message: 'Sign-in links are off.' })
       limit(perIp(`magic:${clientIp(c)}`))
       const body = await parseJson(c, z.object({ email }))
       limit(perEmail(`magic:${body.email}`))
@@ -110,5 +111,7 @@ export function authRoutes(deps: Deps) {
 
     .get('/me', requireUser(deps), (c) => c.json({ user: c.get('user') }))
 
-    .get('/providers', (c) => c.json({ providers: deps.oauth.configured(), setup: deps.oauthSetup }))
+    .get('/providers', (c) =>
+      c.json({ providers: deps.oauth.configured(), setup: deps.oauthSetup, magicLink: deps.mailer !== null }),
+    )
 }

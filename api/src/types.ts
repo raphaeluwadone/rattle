@@ -6,7 +6,8 @@ import type { SecretBox } from './lib/secretBox.ts'
 
 export interface Deps {
   sql: Sql
-  mailer: Mailer
+  /** Null turns magic-link sign-in off. */
+  mailer: Mailer | null
   secrets: SecretBox
   /** Outbound HTTP to other apps; swapped in tests. */
   fetch: typeof fetch
